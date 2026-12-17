@@ -261,6 +261,8 @@ Choose a separate folder, even an empty one. This choice overrides the setting
 until you edit its path in Windhawk or press Delete on the shared folder row.
 Delete on this row restores the setting and leaves every file intact.
 
+Hover over a folder or hold **P** on its selected row to see its path.
+
 The header shows matched wallpaper files across saved, active and configured
 local folders. Each copy counts once, including copies sharing a cutout. Videos
 and offline files are excluded. Press **R** in this panel to refresh after
@@ -18831,7 +18833,7 @@ bool SetSharedFolder(HWND hwnd, const std::wstring& path) {
 }
 
 struct FolderRow {
-    std::wstring path, name, dir;
+    std::wstring path, name;
     bool exists = true, current = false;
 };
 
@@ -18841,6 +18843,9 @@ struct FolderOverlay {
     std::vector<FolderRow> rows;
     int sel = 0;  // rows.size() = the "Add folder" row
     int hoverCross = -1;
+    int pendingPath = -1, visiblePath = -1;
+    bool keyboardPath = false;
+    POINT lastPointer{};
     bool tracking = false, timer = false;
     float s = 1, margin = 0, width = 0, height = 0, rowH = 0, headerH = 0,
           footerH = 0, pad = 0, sepGap = 0;
@@ -18931,6 +18936,15 @@ void FoLayout() {
              F.monitor.top + (LONG)((mh - F.size.cy) / 2)};
 }
 
+// Never fall back to displaying a complete path in a resting row.
+std::wstring FoFolderName(const std::wstring& path) {
+    const auto end = path.find_last_not_of(L"\\/");
+    if (end == std::wstring::npos || (end == 1 && path[1] == L':')) return L"Drive root";
+    const auto slash = path.find_last_of(L"\\/", end);
+    const auto first = slash == std::wstring::npos ? 0 : slash + 1;
+    return path.substr(first, end - first + 1);
+}
+
 void FoBuildRows() {
     FolderOverlay& F = g_fo;
     F.rows.clear();
@@ -18938,17 +18952,7 @@ void FoBuildRows() {
     for (const std::wstring& p : FolderHistoryLoad()) {
         FolderRow r;
         r.path = p;
-        const size_t cut = p.find_last_of(L'\\');
-        if (p.size() <= 3 || cut == std::wstring::npos || cut + 1 >= p.size()) {
-            r.name = p;
-            r.dir = L"Drive root";
-        } else {
-            r.name = p.substr(cut + 1);
-            r.dir = p.substr(0, cut);
-            if (r.dir.size() == 2) {
-                r.dir += L'\\';
-            }
-        }
+        r.name = FoFolderName(p);
         r.exists = PathFileExists(p.c_str()) != FALSE;
         r.current = !g_car.we && !g_car.wh &&
                     _wcsicmp(inUse.c_str(), p.c_str()) == 0;
@@ -18998,6 +19002,37 @@ void FoText(ID2D1DCRenderTarget* t,
     layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     brush->SetColor(col);
     t->DrawTextLayout(D2D1::Point2F(x, y), layout.Get(), brush);
+}
+
+// Draw inside the existing layered window so the hint never steals mouse input.
+void FoDrawPath(ID2D1DCRenderTarget* t, ID2D1SolidColorBrush* brush) {
+    const auto& f = g_fo;
+    const int i = f.visiblePath, n = (int)f.rows.size();
+    if (i < 0 || i == n || i > n + 1 || !f.fPath) return;
+    const auto& path = i == n + 1 ? g_cfg.cutoutFolder : f.rows[i].path;
+    if (path.empty()) return;
+    const auto row = FoRowRect(i);
+    const float pad = 9 * f.s;
+    const float above = row.top - f.margin, below = f.margin + f.height - row.bottom;
+    const float room = std::max(above, below) - 2 * pad;
+    const float width = row.right - row.left - 2 * pad;
+    if (width <= 0 || room <= 0) return;
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(g_car.dwrite->CreateTextLayout(path.c_str(), (UINT32)path.size(),
+            f.fPath.Get(), width, room, layout.GetAddressOf()))) return;
+    layout->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+    DWRITE_TEXT_METRICS metrics{};
+    if (FAILED(layout->GetMetrics(&metrics))) return;
+    const float height = std::min(room, std::ceil(metrics.height)) + 2 * pad;
+    const float y = above >= below ? row.top - height : row.bottom;
+    const D2D1_ROUNDED_RECT box{{row.left, y, row.right, y + height}, 7*f.s, 7*f.s};
+    brush->SetColor(D2D1::ColorF(0.09f, 0.11f, 0.14f, 1.f));
+    t->FillRoundedRectangle(box, brush);
+    brush->SetColor(D2D1::ColorF(0.55f, 0.85f, 1.f, 0.45f));
+    t->DrawRoundedRectangle(box, brush, 1.f);
+    brush->SetColor(D2D1::ColorF(0.93f, 0.96f, 1.f, 1.f));
+    t->DrawTextLayout(D2D1::Point2F(row.left + pad, y + pad), layout.Get(), brush,
+                      D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
 void FoDraw() {
@@ -19088,7 +19123,7 @@ void FoDraw() {
                    D2D1::ColorF(0.55f,0.85f,1.f,0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
             FoText(t, b, L"Shared cutout folder", F.fName.Get(), tx, cy-18*s,
                    textRight-tx-65*s, 17*s, D2D1::ColorF(1,1,1,sel ? 1.f : 0.82f));
-            FoText(t, b, g_cfg.cutoutFolder.empty() ? L"Choose a folder\u2026" : g_cfg.cutoutFolder,
+            FoText(t, b, g_cfg.cutoutFolder.empty() ? L"Choose a folder\u2026" : FoFolderName(g_cfg.cutoutFolder),
                    F.fPath.Get(), tx, cy+s, textRight-tx, 15*s, D2D1::ColorF(1,1,1,0.6f));
             FoText(t, b, L"Shift+F", F.fPath.Get(), textRight-60*s, cy-18*s, 60*s, 17*s,
                    D2D1::ColorF(1,1,1,0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -19155,12 +19190,10 @@ void FoDraw() {
         }
 
         const float tw = std::max(20.0f, textRight - tx);
-        FoText(t, b, F.rows[i].name, F.fName.Get(), tx, cy - 18 * s, tw, 17 * s,
-               D2D1::ColorF(1, 1, 1, ok ? 0.92f : 0.40f));
-        FoText(t, b, ok ? F.rows[i].dir : std::wstring(L"Folder not found"),
-               F.fPath.Get(), tx, cy + 1 * s, tw, 15 * s,
-               ok ? D2D1::ColorF(1, 1, 1, 0.38f)
-                  : D2D1::ColorF(1.0f, 0.72f, 0.45f, 0.85f));
+        FoText(t, b, F.rows[i].name, F.fName.Get(), tx, ok ? r.top : cy - 18 * s,
+               tw, ok ? F.rowH : 17 * s, D2D1::ColorF(1, 1, 1, ok ? 0.92f : 0.40f));
+        if (!ok) FoText(t, b, L"Folder not found", F.fPath.Get(), tx, cy + s, tw,
+                        15 * s, D2D1::ColorF(1.0f, 0.72f, 0.45f, 0.85f));
     }
 
     // Footer: the keys, or a short message.
@@ -19186,6 +19219,7 @@ void FoDraw() {
                F.fHead.Get(),x,y+4*s,104*s,26*s,D2D1::ColorF(0.8f,0.9f,1.f,1.f),
                DWRITE_TEXT_ALIGNMENT_CENTER);
     }
+    FoDrawPath(t, b);
     t->SetTransform(D2D1::Matrix3x2F::Identity());
     F.canvas.End(F.hwnd, F.pos, (BYTE)std::clamp(e * 255.0f, 0.0f, 255.0f));
 }
@@ -19221,6 +19255,19 @@ void FoKick() {
 
 // ---- Actions ----
 
+constexpr UINT_PTR kFolderPathTimer = 4;
+
+void FoHidePath() {
+    auto& f = g_fo;
+    if (f.pendingPath >= 0 && f.hwnd) KillTimer(f.hwnd, kFolderPathTimer);
+    f.pendingPath = -1;
+    f.keyboardPath = false;
+    if (f.visiblePath >= 0) {
+        f.visiblePath = -1;
+        FoKick();
+    }
+}
+
 void FoNote(const std::wstring& msg) {
     FolderOverlay& F = g_fo;
     if (!F.hwnd) {
@@ -19232,6 +19279,7 @@ void FoNote(const std::wstring& msg) {
 }
 
 void FoRemove(int i) {
+    FoHidePath();
     FolderOverlay& F = g_fo;
     if (!F.hwnd || i < 0 || i >= (int)F.rows.size()) {
         return;
@@ -19342,6 +19390,13 @@ void FoToggleAI() {
 }
 
 void FoKey(WPARAM vk) {
+    FoHidePath();
+    if (vk == 'P') {
+        g_fo.keyboardPath = true;
+        g_fo.visiblePath = g_fo.sel;
+        FoKick();
+        return;
+    }
     FolderOverlay& F = g_fo;
     const int n = (int)F.rows.size();
     if (vk == VK_ESCAPE || vk == VK_TAB) {
@@ -19406,7 +19461,19 @@ LRESULT CALLBACK FoProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_MOUSEWHEEL:
             return 0;
         case WM_TIMER:
-            if (wParam == 3) {
+            if (wParam == kFolderPathTimer) {
+                KillTimer(hwnd, kFolderPathTimer);
+                const int row = F.pendingPath;
+                F.pendingPath = -1;
+                POINT pt{};
+                if (row >= 0 && GetCursorPos(&pt) && WindowFromPoint(pt) == hwnd &&
+                    ScreenToClient(hwnd, &pt) && FoRowAt(pt.x, pt.y) == row &&
+                    !FoOnCross(row, pt.x, pt.y)) {
+                    F.visiblePath = row;
+                    FoKick();
+                }
+            } else if (wParam == 3) {
+                if (F.keyboardPath && !(GetAsyncKeyState('P') & 0x8000)) FoHidePath();
                 if (UpdateCoverage()) FoKick();
             } else if (wParam == 2) {
                 KillTimer(hwnd, 2);
@@ -19440,6 +19507,21 @@ LRESULT CALLBACK FoProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             const float y = (float)GET_Y_LPARAM(lParam);
             const int row = FoRowAt(x, y);
             const int cross = FoOnCross(row, x, y) ? row : -1;
+            POINT pointer{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+            ClientToScreen(hwnd, &pointer);
+            if (pointer.x != F.lastPointer.x || pointer.y != F.lastPointer.y) {
+                F.lastPointer = pointer;
+                const int n = (int)F.rows.size();
+                const bool folder = (row >= 0 && row < n) ||
+                                    (row == n + 1 && !g_cfg.cutoutFolder.empty());
+                const int target = folder && cross < 0 ? row : -1;
+                const int active = F.pendingPath >= 0 ? F.pendingPath : F.visiblePath;
+                if (F.keyboardPath || target != active) {
+                    FoHidePath();
+                    if (target >= 0 && SetTimer(hwnd, kFolderPathTimer, 450, nullptr))
+                        F.pendingPath = target;
+                }
+            }
             if ((row >= 0 && row != F.sel) || cross != F.hoverCross) {
                 if (row >= 0) {
                     F.sel = row;
@@ -19450,6 +19532,7 @@ LRESULT CALLBACK FoProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
         case WM_MOUSELEAVE:
+            FoHidePath();
             F.tracking = false;
             if (F.hwnd && F.hoverCross >= 0) {
                 F.hoverCross = -1;
@@ -19508,6 +19591,7 @@ void FoOpen() {
         g_folderClassRegistered = true;
     }
     F = FolderOverlay();
+    GetCursorPos(&F.lastPointer);
     F.s = C.scale;
     F.monitor = C.monitor;
     FoBuildRows();
@@ -19668,9 +19752,15 @@ LRESULT CALLBACK CarouselProc(HWND hwnd,
                 }
             }
             return 0;
+        case WM_KEYUP:
+            if (g_fo.hwnd && wParam == 'P') {
+                if (g_fo.keyboardPath) FoHidePath();
+                return 0;
+            }
+            break;
         case WM_KEYDOWN:
             if (g_fo.hwnd) {
-                if (wParam != 'G' || !(lParam & (1LL << 30))) FoKey(wParam);
+                if ((wParam != 'G' && wParam != 'P') || !(lParam & (1LL << 30))) FoKey(wParam);
                 return 0;
             }
             if (wParam == VK_TAB) {

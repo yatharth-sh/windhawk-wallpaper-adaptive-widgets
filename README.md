@@ -27,6 +27,18 @@ You need Windows and [Windhawk](https://windhawk.net/). The picker and existing 
 
 **Want automatic cutouts?** Follow the [local AI setup guide](cutout-ai/README.md). Generation starts off. Once setup passes, open **Tab** and press **G** to enable it.
 
+## Check cutout coverage
+
+![Fan layout with wallpaper 46 of 52 selected and the Ink transition enabled](previews/fan-picker.png)
+
+In the Fan layout, **46 / 52** means the 46th wallpaper is selected. Press **Tab** in any Images layout to check cutout coverage.
+
+![AI Cutouts panel in the Slant layout showing 29 of 29 and 23 of 23 matches across two wallpaper folders](previews/ai-cutouts.png)
+
+Here, **52 / 52 cutouts** means every wallpaper in both folders has a usable PNG. The count includes existing cutouts and AI-generated ones. Press **Shift+F** to choose the shared folder or **R** in the panel to refresh the count.
+
+Folder names stay visible while full paths are hidden. Hover over a row or hold **P** on the selected row to reveal its path. Move the pointer outside the panel and release **P** before taking a screenshot.
+
 ## How matching works
 
 | Bundled wallpaper · 3840 × 2160 | Bundled cutout · 2560 × 1440 |
@@ -67,6 +79,7 @@ Paste the result under `[matches]` in `cutout-matches.ini` in the shared folder.
 
 | In the folder panel | Action |
 | --- | --- |
+| **Hover** or hold **P** | Show the full path of the hovered or keyboard-selected folder |
 | **1–9** | Jump to a linked folder in the combined library |
 | **G** | Toggle automatic generation after setup |
 | **R** | Refresh coverage and retry the generation queue |
