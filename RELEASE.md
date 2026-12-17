@@ -1,14 +1,38 @@
-# Fork release checklist
+# Fast Wallpaper Switcher 1.8.0
 
-Base for this review: sarthakaksh/windhawk-wallpaper-adaptive-widgets at 2820a68. The release candidate is 1.8.0.
+**Release candidate** · [Installation](README.md#quick-start) · [Optional AI helper](cutout-ai/README.md) · [Maintainer checklist](#maintainer-checklist)
 
-## 1.8.0 installer and panel checks
+## What's new
+
+- Browse all linked wallpaper folders together. Choose a separate shared cutout directory with **Shift+F**.
+- Reuse existing transparent PNGs by filename, content hash or explicit mapping. Check per-folder coverage with **Tab**.
+- Generate missing PNGs locally with optional NVIDIA acceleration. **Shift+G** refreshes a selected AI result and **Shift+U** opens the matched PNG.
+- Track queued jobs, full-screen pauses and setup problems in the folder panel. The installer checks the driver and asks before downloading missing components.
+- Keep vertically cropped Fill wallpapers aligned when transitions finish. On supported single-display Windows 11 systems, choose whether virtual desktops share the wallpaper.
+
+## Upgrading
+
+Back up your local mod source and replace it with [the complete switcher file](fast-wallpaper-switcher.wh.cpp). Compile and enable one copy. If you use AI, let generation finish, then rerun [setup.cmd](cutout-ai/setup.cmd) from the extracted repository. Existing verified weights and working packages are reused.
+
+## Known limitations
+
+Only top-level local still images participate in background generation. The helper requires an NVIDIA GPU and a CUDA 12 compatible driver. Virtual desktop persistence uses an internal Explorer interface on builds 26100, 26200 and 26300 with a single display. Other configurations keep the original monitor behavior.
+
+## Verification
+
+The switcher compiled with Windhawk. Tests covered a 1,001-file collection, existing cutout protection, duplicate content, installer cancellation and failure recovery. On an existing Windows installation with an RTX 4060 Laptop GPU, setup passed the sample inference test and new wallpapers generated cutouts successfully. A clean-account installation and broader display testing remain outstanding.
+
+## Maintainer checklist
+
+Upstream base for this review is commit `2820a68`.
+
+## Installer and panel checks
 
 Run `python tests/test_setup.py` on Windows with Python 3.11 to 3.13. These isolated tests cover cancellation, incomplete environments, missing driver handling, offline model verification and preservation of the worker after a simulated inference failure. They use temporary files and require no downloads. The real GPU check is separate.
 
 Before tagging, run setup on a clean NVIDIA machine and a second time with existing weights. Verify cancellation leaves no environment, the second run skips downloads and the sample passes. With no helper installed, check that G explains how to install it. During generation leave Tab open and verify the queue count, pause message and completion updates. Test R after correcting an invalid folder.
 
-## 1.7.3 scanner checks
+## Scanner checks
 
 Run `python tests/test_cutouts.py` from the repository root on Windows with the Windhawk compiler installed. The test builds the scanner and matcher in a temporary directory. It uses Windows image decoding and hashing with in-memory settings and simulated display modes. It does not modify the desktop or start the AI worker.
 
@@ -36,4 +60,4 @@ The automated checks cover 1,001 files, duplicate content, same-name collisions,
 
 ## 4. Publish
 
-Record Windows, Windhawk, driver and Python versions with test results. Resolve outstanding items above before tagging. Publish from a reviewed branch on the fork. Propose the picker and alignment changes separately from optional AI if upstream prefers smaller pull requests.
+Record Windows, Windhawk, driver and Python versions with test results. Resolve outstanding items above before tagging. Review the changes from `develop` into this fork’s `main`. Update the download link to the published release and tag the tested commit. Propose the picker and alignment changes separately from optional AI if upstream prefers smaller pull requests.
