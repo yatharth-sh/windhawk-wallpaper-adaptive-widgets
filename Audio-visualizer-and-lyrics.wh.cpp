@@ -1818,6 +1818,8 @@ struct VisualizerSettings {
     int albumWidgetOpacity;
     int albumWidgetGap;
     int albumWidgetMaxDistance;
+    int visualizerHidden;
+    int lyricsHidden;
 } g_settings{}, g_baseSettings{};
 
 // g_baseSettings = the default profile (Windhawk settings page, incl. the
@@ -3575,6 +3577,8 @@ static void LoadSettings(bool loadPlayerLayout = true) {
 
     // Offsets have no Windhawk setting; the default is 0 and a wallpaper
     // profile can override them.
+    g_settings.visualizerHidden = 0;
+    g_settings.lyricsHidden = 0;
     g_settings.imageOffsetX = 0;
     g_settings.imageOffsetY = 0;
 
@@ -10853,6 +10857,8 @@ static bool EqPlayerNeedsLiveAudioCapture() {
 }
 
 static float GetVisualizerAudioDemandHz(const VisualizerSettings& settings) {
+    if (settings.visualizerHidden)
+        return 0.0f;
     if (!g_desktopVisualizerVisible)
         return 0.0f;
     // Covered: nobody can see the bars, so ask for nothing. With no consumer
@@ -12102,7 +12108,7 @@ static bool EnsureLyricsFontCache() {
 
 static void DrawLyricsWidget(Gdiplus::Graphics& graphics) {
     DebugPerfScope debugScope(DEBUG_PERF_LYRICS_RENDER);
-    if (!g_settings.lyricsEnabled || g_settings.lyricsOpacity <= 0)
+    if (!g_settings.lyricsEnabled || g_settings.lyricsHidden || g_settings.lyricsOpacity <= 0)
         return;
 
     std::shared_ptr<const std::vector<LyricsLine>> linesSnapshot;
@@ -13729,7 +13735,7 @@ static void RenderVisualizerPass(
     const bool needsHeightRatio = dynamicAcrylic || (barStyle == 5);
     const bool needsGradientT = (colorMode == 1);
     const bool lyricsLimitBars =
-        g_settings.lyricsEnabled && g_settings.lyricsLimitBars;
+        g_settings.lyricsEnabled && !g_settings.lyricsHidden && g_settings.lyricsLimitBars;
 
     const DWORD primaryColor = (colorMode == 7 || colorMode == 8)
         ? GetAlbumPalettePrimary()
@@ -15085,6 +15091,8 @@ static void RenderPerspectivePass(
 
 // Replaces the old "main pass + mirror pass" in RenderOverlay.
 static void RenderVisualizerLayer(Gdiplus::Graphics& graphics, int w, int h) {
+    if (g_settings.visualizerHidden)
+        return;
     if (!PerspectiveActive()) {
         RenderVisualizerMain(graphics, w, h);
         if (g_settings.mirroredVisualizer)
@@ -15235,7 +15243,7 @@ static void RenderOverlay(HWND hwnd) {
 
         // The wallpaper cutout is drawn BEFORE the widgets so lyrics and the
         // album widget always stay on top of it.
-        if (g_pForegroundImage && !wallpaperHold) {
+        if (g_pForegroundImage && !wallpaperHold && !g_settings.visualizerHidden) {
             DebugPerfScope scope(DEBUG_PERF_VIZ_FOREGROUND);
             DrawForegroundCutout(graphics, w, h);
         }
@@ -25151,6 +25159,8 @@ static bool CanUseGpuVisualizer() {
     // the legacy path instead of being approximated or silently changed.
     if (g_overlayBuiltRenderMode != OVERLAY_RENDER_DCOMP)
         return false;
+    if (g_settings.visualizerHidden)
+        return false;
     if (PerspectiveActive())
         return false;
     const VisualizerSettings& settings = g_settings;
@@ -26746,6 +26756,8 @@ enum ProfileField : int {
     PF_LYRICS_Y,       // Lyrics widget Y
     PF_LYRICS_BASE_X,  // default lyrics X at save time (bookkeeping only)
     PF_LYRICS_BASE_Y,  // default lyrics Y at save time (bookkeeping only)
+    PF_VIZ_HIDDEN,
+    PF_LYRICS_HIDDEN,
     PF_COUNT,
 };
 static constexpr const wchar_t* kProfileKeys[PF_COUNT] = {
@@ -26753,7 +26765,7 @@ static constexpr const wchar_t* kProfileKeys[PF_COUNT] = {
     L"cp", L"am", L"ix", L"iy", L"iw", L"ih",
     L"or", L"st", L"sh", L"ox", L"oy", L"cr", L"ca",
     L"pe", L"p0", L"p1", L"p2", L"p3", L"p4", L"p5", L"p6", L"p7",
-    L"c1", L"c2", L"lyx", L"lyy", L"lbx", L"lby"};
+    L"c1", L"c2", L"lyx", L"lyy", L"lbx", L"lby", L"vh", L"lh"};
 
 struct WallpaperProfile {
     uint64_t mask = 0;                    // bit f set = field f is overridden
@@ -26789,6 +26801,8 @@ static int GetOverridableInt(const VisualizerSettings& s, int field) {
     case PF_COLOR2: return static_cast<int>(s.color2);
     case PF_LYRICS_X: return s.lyricsX;
     case PF_LYRICS_Y: return s.lyricsY;
+    case PF_VIZ_HIDDEN: return s.visualizerHidden;
+    case PF_LYRICS_HIDDEN: return s.lyricsHidden;
     }
     return 0;
 }
@@ -26824,6 +26838,8 @@ static void SetOverridableInt(VisualizerSettings& s, int field, int v) {
     case PF_COLOR2: s.color2 = static_cast<DWORD>(v) & 0x00FFFFFFu; break;
     case PF_LYRICS_X: s.lyricsX = v; break;
     case PF_LYRICS_Y: s.lyricsY = v; break;
+    case PF_VIZ_HIDDEN: s.visualizerHidden = v != 0 ? 1 : 0; break;
+    case PF_LYRICS_HIDDEN: s.lyricsHidden = v != 0 ? 1 : 0; break;
     }
 }
 
@@ -27092,8 +27108,13 @@ static bool ApplyWallpaperProfileForId(uint64_t id, std::wstring* appliedKeys = 
 
 // Load side. Called from the end of LoadSettings(): no locking here, the
 // caller owns g_settings (see notes above).
+// Wallpaper id whose profile LoadSettings() applied (0 = none / unknown at that time).
+static uint64_t g_profileAppliedWallpaperId = 0;
+
 static void ApplyWallpaperProfileToSettings() {
-    ApplyWallpaperProfileForId(GetCurrentWallpaperId(g_settings));
+    const uint64_t id = GetCurrentWallpaperId(g_settings);
+    g_profileAppliedWallpaperId = id;
+    ApplyWallpaperProfileForId(id);
 }
 
 static void WriteWallpaperProfileIndex(const std::vector<std::wstring>& ids) {
@@ -27372,7 +27393,14 @@ static void RequestWallpaperProfileCheck() {
 // already applied the profile for the wallpaper that is showing now.
 static void PrimeWallpaperProfileSwitching() {
     g_wallpaperSeenSignature = CurrentWallpaperSignature();
-    g_wallpaperHandledId = GetCurrentWallpaperId(GetSettingsSnapshot());
+    const uint64_t primeId = GetCurrentWallpaperId(GetSettingsSnapshot());
+    g_wallpaperHandledId = primeId;
+    // At boot LoadSettings() often ran before the wallpaper was readable, so the
+    // profile was never applied. Apply it now if the id differs.
+    if (primeId != 0 && primeId != g_profileAppliedWallpaperId) {
+        g_profileAppliedWallpaperId = primeId;
+        SwitchToWallpaperProfile(primeId);
+    }
     g_wallpaperSwitchDueMs = 0;
     g_wallpaperSwitchRetries = 0;
     g_wallpaperSwitchLastPollMs = GetTickCount64();
@@ -27921,7 +27949,7 @@ static double GetRenderSchedulerPeriodMs(const VisualizerSettings& settings) {
 // Otherwise it blocks on an event (no polling, no network).
 static void UpdateLyricsWorkerDemand(const VisualizerSettings& settings) {
     bool desktopNeeds = false;
-    if (settings.lyricsEnabled && g_desktopVisualizerVisible &&
+    if (settings.lyricsEnabled && !settings.lyricsHidden && g_desktopVisualizerVisible &&
         !g_visualizerOccluded.load(std::memory_order_acquire)) {
         const HMONITOR fullscreenMonitor =
             g_fullscreenMonitor.load(std::memory_order_acquire);
@@ -29038,6 +29066,8 @@ static constexpr int LAYOUT_BUTTON_PERSP_RESET = 14;
 static constexpr int LAYOUT_BUTTON_COLOR1 = 15;
 static constexpr int LAYOUT_BUTTON_COLOR2 = 16;
 static constexpr int LAYOUT_BUTTON_CLEAR_COLOR2 = 17;
+static constexpr int LAYOUT_BUTTON_TOGGLE_VIZ = 18;
+static constexpr int LAYOUT_BUTTON_TOGGLE_LYRICS = 19;
 // Stepper buttons: LAYOUT_BUTTON_STEPPER_BASE + index * 2 + (0 = minus, 1 = plus)
 static constexpr int LAYOUT_BUTTON_STEPPER_BASE = 100;
 
@@ -29170,6 +29200,9 @@ struct LayoutEditToolbar {
     RECT perspToggle{};
     RECT perspReset{};
     RECT perspLabel{};
+    RECT toggleViz{};
+    RECT toggleLyrics{};
+    RECT toggleLabel{};
     RECT colorLabel1{};
     RECT color1Field{};
     RECT colorLabel2{};
@@ -29297,6 +29330,16 @@ static LayoutEditToolbar LayoutEditBuildToolbar(int offsetX, int offsetY) {
     }
     y += btnH + gap;
 
+    {
+        int ax = innerLeft;
+        t.toggleViz = RECT{ax, y, ax + LayoutEditPx(190), y + btnH};
+        ax = t.toggleViz.right + gap;
+        t.toggleLyrics = RECT{ax, y, ax + LayoutEditPx(190), y + btnH};
+        ax = t.toggleLyrics.right + gap * 2;
+        t.toggleLabel = RECT{ax, y, std::max(ax, innerRight), y + btnH};
+    }
+    y += btnH + gap;
+
     // Global buttons row.
     int x = innerLeft;
     t.apply = RECT{x, y, x + LayoutEditPx(100), y + btnH};
@@ -29334,11 +29377,11 @@ static LayoutEditToolbar LayoutEditGetToolbar() {
 static bool LayoutEditTargetAvailable(int target) {
     switch (target) {
     case LAYOUT_TARGET_VISUALIZER:
-        return true;
+        return !g_settings.visualizerHidden;
     case LAYOUT_TARGET_ALBUM:
         return g_settings.albumWidgetEnabled;
     case LAYOUT_TARGET_LYRICS:
-        return g_settings.lyricsEnabled;
+        return g_settings.lyricsEnabled && !g_settings.lyricsHidden;
     }
     return false;
 }
@@ -29503,6 +29546,8 @@ static int LayoutEditHitButton(int x, int y) {
         if (PtInRect(&t.color1Field, p)) return LAYOUT_BUTTON_COLOR1;
         if (PtInRect(&t.color2Field, p)) return LAYOUT_BUTTON_COLOR2;
         if (PtInRect(&t.color2Clear, p)) return LAYOUT_BUTTON_CLEAR_COLOR2;
+        if (PtInRect(&t.toggleViz, p)) return LAYOUT_BUTTON_TOGGLE_VIZ;
+        if (PtInRect(&t.toggleLyrics, p)) return LAYOUT_BUTTON_TOGGLE_LYRICS;
         for (int i = 0; i < LAYOUT_STEPPER_COUNT; ++i) {
             if (PtInRect(&t.stepperMinus[i], p))
                 return LAYOUT_BUTTON_STEPPER_BASE + i * 2;
@@ -29643,6 +29688,8 @@ static void LayoutEditDrawToolbar(
     DWORD color2 = 0;
     DWORD baseColor1 = 0;
     DWORD baseColor2 = 0;
+    bool vizHidden = false;
+    bool lyricsHidden = false;
     {
         std::shared_lock<std::shared_mutex> lock(g_settingsMutex);
         for (int i = 0; i < LAYOUT_STEPPER_COUNT; ++i) {
@@ -29655,6 +29702,8 @@ static void LayoutEditDrawToolbar(
         perspOn = g_settings.perspectiveEnabled != 0;
         color1 = g_settings.color1;
         color2 = g_settings.color2;
+        vizHidden = g_settings.visualizerHidden != 0;
+        lyricsHidden = g_settings.lyricsHidden != 0;
         for (int i = 0; i < 8; ++i) {
             if (g_settings.perspectiveOffset[i] != 0)
                 perspMoved = true;
@@ -29880,6 +29929,18 @@ static void LayoutEditDrawToolbar(
         LayoutEditDrawButtonEx(graphics, t.color2Clear, L"Clear (= Color 1)", false,
                                hot == LAYOUT_BUTTON_CLEAR_COLOR2,
                                !viewDefault && color2 != color1, buttonFont);
+    }
+
+    if (!viewDefault) {
+        LayoutEditDrawButtonEx(graphics, t.toggleViz,
+                               vizHidden ? L"Visualizer: OFF" : L"Visualizer: ON",
+                               !vizHidden, hot == LAYOUT_BUTTON_TOGGLE_VIZ, true, buttonFont);
+        LayoutEditDrawButtonEx(graphics, t.toggleLyrics,
+                               lyricsHidden ? L"Lyrics: OFF" : L"Lyrics: ON",
+                               !lyricsHidden, hot == LAYOUT_BUTTON_TOGGLE_LYRICS, true, buttonFont);
+        graphics.DrawString(L"OFF removes it completely on this wallpaper only", -1, &bodyFont,
+                            rectF(t.toggleLabel), &leftMid,
+                            (vizHidden || lyricsHidden) ? &accentBrush : &mutedBrush);
     }
 
     // Global buttons.
@@ -30744,6 +30805,22 @@ static LRESULT CALLBACK LayoutEditProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
             g_layoutEdit.dirty = true;
             return 0;
         }
+        if (button == LAYOUT_BUTTON_TOGGLE_VIZ) {
+            {
+                std::unique_lock<std::shared_mutex> lock(g_settingsMutex);
+                g_settings.visualizerHidden = g_settings.visualizerHidden ? 0 : 1;
+            }
+            g_layoutEdit.dirty = true;
+            return 0;
+        }
+        if (button == LAYOUT_BUTTON_TOGGLE_LYRICS) {
+            {
+                std::unique_lock<std::shared_mutex> lock(g_settingsMutex);
+                g_settings.lyricsHidden = g_settings.lyricsHidden ? 0 : 1;
+            }
+            g_layoutEdit.dirty = true;
+            return 0;
+        }
         if (button == LAYOUT_BUTTON_CLEAR_COLOR2) {
             {
                 std::unique_lock<std::shared_mutex> lock(g_settingsMutex);
@@ -31348,6 +31425,25 @@ static DWORD WINAPI OverlayThreadProc(LPVOID) {
             const ULONGLONG nowMs = GetTickCount64();
             if (nowMs - lastShellCheckMs >= 5000) {
                 lastShellCheckMs = nowMs;
+
+                // Startup retry: the wallpaper id may not have been readable yet.
+                // Only runs while the id is still unknown, at most 6 times.
+                {
+                    static int s_startupIdRetries = 0;
+                    if (g_wallpaperHandledId == 0 && s_startupIdRetries < 6 &&
+                        !g_layoutEditActive.load(std::memory_order_acquire) &&
+                        !g_liveWallpaperActive.load(std::memory_order_acquire)) {
+                        ++s_startupIdRetries;
+                        const uint64_t lateId =
+                            GetCurrentWallpaperId(GetSettingsSnapshot());
+                        if (lateId != 0) {
+                            g_wallpaperHandledId = lateId;
+                            g_profileAppliedWallpaperId = lateId;
+                            g_wallpaperSeenSignature = CurrentWallpaperSignature();
+                            SwitchToWallpaperProfile(lateId);
+                        }
+                    }
+                }
 
                 // Cheap safety net in case a WinEvent was missed.
                 if (g_liveWallpaperCheckDueMs == 0)
