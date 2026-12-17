@@ -1,9 +1,9 @@
 // ==WindhawkMod==
 // @id              fast-wallpaper-switcher
-// @name            Fast Wallpaper Switcher
-// @description     Browse your pictures, videos, Wallpaper Engine and Wallhaven wallpapers in an animated picker with 14 layouts, and switch with 14 transitions like Ink, Burn, Freeze and Dust. Hotkeys and per-wallpaper subject cutouts.
+// @name            Fast Wallpaper Switcher (AI Cutouts)
+// @description     Browse linked wallpaper folders, match transparent cutouts and optionally generate missing ones locally with BiRefNet.
 // @homepage        https://github.com/sarthakaksh/windhawk-wallpaper-adaptive-widgets
-// @version         1.3.0
+// @version         1.7.2
 // @author          sarthakaksh
 // @github          https://github.com/sarthakaksh
 // @include         windhawk.exe
@@ -11,23 +11,26 @@
 // @compilerOptions -ld2d1 -ldwrite -lwindowscodecs -lole32 -lshell32 -lshlwapi -ldwmapi -lgdi32 -luser32 -luuid -loleaut32 -lmfplat -lmfreadwrite -lmfuuid -ladvapi32 -lwinhttp -ld3d11 -ldxgi -lruntimeobject
 // ==/WindhawkMod==
 
+// Modified fork, 2026-12-13. Shared cutouts, local AI, combined folders and Fill alignment.
+
 // ==WindhawkModReadme==
 /*
-# Fast Wallpaper Switcher
+# Fast Wallpaper Switcher (AI Cutouts)
 
 A fast, good-looking wallpaper picker for Windows. Press a hotkey, browse your
 wallpapers in a carousel, and switch with an animated transition: Ink, Burn,
 Freeze, Dust, Anime, Glitch, Hyperspace and more. It works with pictures, video
 wallpapers, Wallpaper Engine and Wallhaven.
 
-⭐ Like it? Star the project: https://github.com/sarthakaksh/windhawk-wallpaper-adaptive-widgets
+Original project by sarthakaksh: https://github.com/sarthakaksh/windhawk-wallpaper-adaptive-widgets
 
 ## 🚀 Quick start
 
-1. Install and enable the mod.
+1. Disable other copies of the switcher. Compile and enable this fork in Windhawk.
 2. Press `Ctrl+Alt+Shift+W`.
 3. The first time, choose the folder that contains your wallpapers.
-4. Browse, press `Enter`, and enjoy the transition.
+4. Use F to add wallpaper folders and Shift+F for a separate cutout directory.
+5. Press Tab to check coverage or Enter in Images to apply a wallpaper. AI is optional and off by default.
 
 **Tip:** for the cleanest result, turn off Windows' own wallpaper fade.
 Press `Win+R`, run `SystemPropertiesPerformance.exe`, choose **Custom**, and
@@ -96,12 +99,15 @@ center is big: that's the preview.
 |                                  | Fisheye grid, Tunnel, Radial fan)      |
 | W                                | switch source: Images, Wallpaper       |
 |                                  | Engine, Wallhaven                      |
-| Tab                              | saved folders (see below)              |
+| Tab                              | folders and cutout coverage            |
+| Shift+F                          | choose the shared cutout folder        |
 | Shift + T / S / H / W            | same as T / S / H / W, but backwards   |
 | F                                | add / choose another folder            |
 | V                                | star / unstar a wallpaper (favorite)   |
 | Q                                | Images: show only favorites            |
-| U / Delete                       | set / forget the subject cutout        |
+| Shift+G                         | generate or refresh the selected AI cutout |
+| Shift+U                         | open the selected PNG in the image viewer |
+| U / Delete / Shift+Delete        | assign / suppress / restore matching   |
 |                                  | (Ink / Dust / Anime / Breathe)         |
 | C / Shift+C                      | Wallpaper Engine: set / remove a       |
 |                                  | custom thumbnail                       |
@@ -230,17 +236,71 @@ and the API key is not sent with those downloads.
 
 These four transitions can wrap around the main subject of your wallpaper, such
 as a character or a mountain, using a **PNG cutout** (transparent background,
-**same size as the wallpaper**).
+**same aspect ratio as the wallpaper**).
 
 1. Select the wallpaper in the picker and press `T` until Ink, Dust, Anime or
    Breathe is chosen.
 2. Press `U` and pick the cutout PNG. It's remembered **per wallpaper**.
-3. Press `Delete` in the picker to forget the cutout. `Cancel` in the dialog falls back to the
-   no-cutout version.
+3. Press `Delete` to forget the assignment and suppress automatic matching for
+   this wallpaper. `Shift+Delete` clears either choice and restores automatic
+   lookup. Neither shortcut deletes files. Cancel skips the cutout for this switch.
+
+Disable the original mod when using this local edition. Both request the same
+hotkeys. If the picker shortcut is busy, try Ctrl+Alt+Shift+P. The local Tab
+panel says **AI Cutouts**. Press **G** there to toggle generation. The choice
+persists until the generation setting changes in Windhawk.
+
+In Images, Shift+G runs one local job at the current output resolution even
+when background AI is off. Automatic matching must be enabled. Existing named
+PNGs and manual assignments are protected. Shift+Delete restores matching for
+a disabled wallpaper. Identical copies share a generated PNG. Shift+U opens
+the current cutout without applying the wallpaper or starting generation.
+
+Press **Tab** and click **Shared cutout folder**, or press **Shift+F**.
+Choose a separate folder, even an empty one. This choice overrides the setting
+until you edit its path in Windhawk or press Delete on the shared folder row.
+Delete on this row restores the setting and leaves every file intact.
+
+The header shows matched wallpaper files across saved, active and configured
+local folders. Each copy counts once, including copies sharing a cutout. Videos
+and offline files are excluded. Press **R** in this panel to refresh after
+external changes. Counts refresh as generation finishes.
+
+Alternatively set **Shared cutout folder** to one directory for all wallpaper
+folders. With automatic matching enabled, `lake.jpg` tries `lake.png`,
+`lake_cutout.png`, `lake_nobg.png`, `lakeCO.png` and `lakeCO2.png` in order.
+For automatic matches, the PNG needs visible and transparent pixels. Scaled
+wallpaper modes allow a 0.1% aspect ratio difference. Center and Tile require
+identical dimensions. Manual choices take priority.
+
+On first use, the mod remembers a match by the SHA-256 of the wallpaper file.
+Renamed files and byte-identical copies can reuse it. When different images
+share a name, the first valid match claims that PNG. Use another suffix or a
+manual assignment for the other image. A PNG named after the wallpaper's full
+SHA-256 digest takes priority over ordinary filenames. Changing the shared
+folder switches to that folder's mappings.
+
+**Optional local AI**. Extract the whole fork and run `cutout-ai/setup.cmd` with
+64-bit Python 3.13 and an NVIDIA GPU. Setup checks the dedicated environment,
+downloads BiRefNet General if needed and tests it. Leave AI helper folder blank.
+Choose the shared folder with Shift+F, keep automatic matching on and press G in Tab.
+With **Prepare cutouts in the background** enabled, the mod checks the active,
+configured and saved local folders every few seconds, including existing files.
+Only top-level pictures are scanned. Keep the cutout folder separate. New files
+must remain stable across two scans. Jobs run one at a time and release GPU memory between images.
+Background jobs wait during full-screen games by default. In Tab, R restarts
+the scan and clears the failure counter. Three consecutive failures stop the
+queue until you retry. Check worker.log in the helper folder for error details.
+Removing a saved folder stops monitoring once it is no longer active or configured.
+With background preparation off, automatic generation runs on subject transitions.
+The first switch uses the fallback until the PNG is ready. Inference stays local.
+Resolution changes apply to new outputs. Use Shift+G to refresh generated files.
+
+uploaded. Changing resolution affects new files only.
 
 Without a cutout, Ink uses ink drops, Dust uses a wind wave, Anime skips its
 subject phase (and runs shorter) and Breathe runs as one even wave.
-`Enter` never asks anything: it uses the cutout saved for that wallpaper, and
+`Enter` never asks anything: it uses the saved or matched cutout, and
 Random uses it too.
 
 Ready-made cutouts for the sample wallpapers are in the `cutout/` folder of the
@@ -248,10 +308,15 @@ GitHub repo.
 
 ## 📁 Saved folders
 
-The mod remembers the folders you have used. Press `Tab` in the picker for the
-list (up to 9). `1`-`9`, a click, or the arrows and `Enter` open one, and the
-picker reloads with it. The ✕ or `Delete` removes a folder from the list, and
-"Add folder..." (or `F`) picks a new one. The folder in use is marked.
+Images combines all linked wallpaper folders. Next, previous, random and
+favorites use the same list. Press Tab and select a folder (1-9) to jump to
+its images. F adds a folder. Delete removes the selected folder from the list.
+The shared cutout directory is excluded. Animated GIFs are not local stills.
+
+For cutouts with unrelated names, the shared folder can contain a
+`cutout-matches.ini` file. In its `[matches]` section, each key is the
+wallpaper's SHA-256 and each value is a PNG filename in that directory.
+These mappings survive wallpaper renames and are checked before generation.
 
 ## 🔌 Triggering it from other tools
 
@@ -296,10 +361,10 @@ and Windows may restore a previous picture when switching desktops.
   disable or remove the mod (for a video wallpaper that is a still of it). It
   also replaces a Slideshow or Windows Spotlight background. The mod keeps its caches
   (video stills, Wallhaven thumbnails) in its own Windhawk storage
-  folder, which is removed with the mod. Outside it, the mod only
-  writes your Wallhaven downloads, into the folder you chose. The caches are
-  shared by all Windows accounts on the PC (they hold only pictures and public
-  Wallhaven results, never your API key).
+  folder. Wallhaven downloads go to your selected destination. Generated PNGs go
+  to the shared cutout directory. The helper, logs and Fill frame cache can remain
+  under `%LOCALAPPDATA%\FastWallpaperSwitcher` after removal. Change your Windows
+  background before removing cached frames that Windows may still be using.
 - **It controls Wallpaper Engine.** In Wallpaper Engine mode the mod starts
   Wallpaper Engine if it is not running and tells it which wallpaper to show
   (`-control openWallpaper`). Wallpaper Engine remembers that choice after the
@@ -369,6 +434,31 @@ Screenshots, sample wallpapers, subject cutouts and companion mods are all there
 - folder: ""
   $name: Wallpaper folder
   $description: Full path of the folder with your pictures. Leave empty to choose it from the picker (the first time it asks, or press F in it).
+- cutoutFolder: ""
+  $name: Shared cutout folder
+  $description: Set a separate folder of transparent PNGs or choose it in the picker with Shift+F.
+- autoMatchCutouts: true
+  $name: Automatically match cutouts
+  $description: Try the wallpaper name first, then _cutout, _nobg, CO and CO2 suffixes. Manual choices take priority.
+- generateCutouts: false
+  $name: Generate missing cutouts with BiRefNet
+  $description: Requires automatic matching, a shared folder and the optional local AI helper. Press G in the Tab panel to toggle.
+- monitorCutouts: true
+  $name: Prepare cutouts in the background
+  $description: When AI generation is enabled, scan existing and new pictures in the active, configured and saved local folders. Turn off for on-demand generation only.
+- pauseCutoutsFullscreen: true
+  $name: Pause background cutouts for full-screen apps
+  $description: Wait before launching another background job during games or presentations. A running job finishes normally.
+- cutoutHelper: ""
+  $name: AI helper folder
+  $description: Leave blank for FastWallpaperSwitcher under Local AppData. Only override with a trusted local installation.
+- cutoutResolution: "1440"
+  $name: AI cutout resolution
+  $options:
+  - "1080": 1080p
+  - "1440": 1440p
+  - original: Original
+  $description: Applies to new files. Center and Tile use original size. Existing PNGs are preserved.
 - transition: ink
   $name: Transition
   $options:
@@ -509,6 +599,9 @@ Screenshots, sample wallpapers, subject cutouts and companion mods are all there
   - cursor: The monitor under the mouse
   - primary: The primary monitor
   - all: All monitors
+- matchFillFrame: true
+  $name: Match vertical Fill crop after transitions
+  $description: For vertically cropped local images, give Windows the same monitor-sized frame shown during the transition. Uses two rotating BMPs per monitor in Local AppData. Turn off to pass the original path directly.
 - holdMs: 910
   $name: Flash fix - base hold time (ms)
   $description: "After a transition ends, the finished picture stays on screen this long while Windows loads the new wallpaper underneath. If you briefly see the OLD wallpaper right after a transition, raise this a little at a time (800, 1000, 1200, 1500...) until the flash is gone. Do not go higher than needed, because the Audio Visualizer only comes back after the hold. Default 910."
@@ -673,6 +766,8 @@ Screenshots, sample wallpapers, subject cutouts and companion mods are all there
 #include <windows.h>
 #include <winstring.h>
 #include <windowsx.h>
+#include <shellapi.h>
+#include <wincrypt.h>
 #include <d2d1.h>
 #include <dwrite.h>
 #include <dwmapi.h>
@@ -705,6 +800,7 @@ Screenshots, sample wallpapers, subject cutouts and companion mods are all there
 #include <cstdint>
 #include <memory>
 #include <random>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -869,6 +965,7 @@ std::atomic<int> g_vwFps{60};
 std::atomic<int> g_vwPauseMode{1};   // 0 never, 1 covered, 2 fullscreen, 3 focused
 std::atomic<int> g_vwFreeAfter{30};  // seconds paused before releasing (0 = never)
 // Flash fix, read by the transition threads. Set from the settings in LoadConfig.
+std::atomic<bool> g_matchFillFrame{true};
 std::atomic<int> g_holdMs{kWallpaperHoldMs};
 std::atomic<int> g_holdPerMB{kWallpaperHoldPerMBMs};
 std::atomic<int> g_holdMaxMs{kWallpaperHoldMaxMs};
@@ -938,6 +1035,7 @@ int g_pendingStep = 0;
 // Hotkeys registered right now (main thread only), and the retries left for
 // the ones that weren't (the system may not be ready at startup).
 bool g_hotkeyOk[4] = {};
+bool g_pickerFallback = false;
 int g_hotkeyRetries = 0;
 constexpr UINT_PTR kHotkeyRetryTimer = 1;
 
@@ -955,6 +1053,13 @@ struct WhConfig {
 };
 
 struct Config {
+    std::wstring cutoutFolder;
+    bool autoMatchCutouts = true;
+    bool generateCutouts = false;
+    bool monitorCutouts = false;
+    bool pauseCutoutsFullscreen = true;
+    std::wstring configuredFolder;
+    std::wstring cutoutHelper, cutoutResolution;
     std::wstring folder;
     int transition = 4;  // Ink
     int weTransition = 12;  // Wallpaper Engine mode's own transition (12 = None)
@@ -1209,6 +1314,10 @@ int TryRegisterHotkeys(bool log) {
         }
         if (RegisterHotKey(g_hwnd, i + 1, mods | MOD_NOREPEAT, vk)) {
             g_hotkeyOk[i] = true;
+            if (i == ActionPicker && g_pickerFallback) {
+                UnregisterHotKey(g_hwnd, 5);
+                g_pickerFallback = false;
+            }
         } else {
             failed++;
             if (log) {
@@ -1227,7 +1336,14 @@ void RegisterHotkeys() {
         UnregisterHotKey(g_hwnd, i + 1);
         g_hotkeyOk[i] = false;
     }
+    if (g_pickerFallback) {
+        UnregisterHotKey(g_hwnd, 5);
+        g_pickerFallback = false;
+    }
     if (TryRegisterHotkeys(true) > 0) {
+        if (!g_hotkeyOk[ActionPicker] && !g_cfg.hotkeys[ActionPicker].empty())
+            g_pickerFallback = RegisterHotKey(g_hwnd, 5, MOD_CONTROL | MOD_ALT |
+                                               MOD_SHIFT | MOD_NOREPEAT, 'P') != FALSE;
         // Try again every 3 s for a minute (e.g. the system wasn't ready).
         g_hotkeyRetries = 20;
         SetTimer(g_hwnd, kHotkeyRetryTimer, 3000, nullptr);
@@ -1239,10 +1355,43 @@ void RegisterHotkeys() {
 // ---------------------------------------------------------------------------
 
 void LoadConfig() {
+    g_cfg.pauseCutoutsFullscreen = Wh_GetIntSetting(L"pauseCutoutsFullscreen") != 0;
+    g_cfg.monitorCutouts = Wh_GetIntSetting(L"monitorCutouts") != 0;
+    g_cfg.configuredFolder = GetSettingString(L"folder");
+    if (GetStoredString(L"previousFolderSetting") != g_cfg.configuredFolder) {
+        UserDeleteValue(L"pickedFolder");
+        UserSetString(L"previousFolderSetting", g_cfg.configuredFolder.c_str());
+    }
+    if (GetStoredString(L"removedConfiguredFolder") == g_cfg.configuredFolder)
+        g_cfg.configuredFolder.clear();
+    else
+        UserDeleteValue(L"removedConfiguredFolder");
     g_cfg.folder = GetStoredString(L"pickedFolder");
     if (g_cfg.folder.empty()) {
-        g_cfg.folder = GetSettingString(L"folder");
+        g_cfg.folder = g_cfg.configuredFolder;
     }
+    g_cfg.cutoutFolder = GetSettingString(L"cutoutFolder");
+    const auto picked = GetStoredString(L"pickedCutoutFolder");
+    if (!picked.empty()) {
+        if (GetStoredString(L"cutoutSettingAtPick") == g_cfg.cutoutFolder)
+            g_cfg.cutoutFolder = picked;
+        else
+            UserDeleteValue(L"pickedCutoutFolder");
+    }
+    g_cfg.autoMatchCutouts = Wh_GetIntSetting(L"autoMatchCutouts") != 0;
+    const bool generationSetting = Wh_GetIntSetting(L"generateCutouts") != 0;
+    if (UserGetInt(L"generationSettingAtPick", -1) != int(generationSetting))
+        UserDeleteValue(L"pickedGeneration");
+    g_cfg.generateCutouts = UserGetInt(L"pickedGeneration", generationSetting) != 0;
+    g_cfg.cutoutHelper = GetSettingString(L"cutoutHelper");
+    if (g_cfg.cutoutHelper.empty()) {
+        PWSTR local = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) {
+            g_cfg.cutoutHelper = std::wstring(local) + L"\\FastWallpaperSwitcher";
+            CoTaskMemFree(local);
+        }
+    }
+    g_cfg.cutoutResolution = GetSettingString(L"cutoutResolution");
     const int stored = UserGetInt(L"pickedTransition", -1);
     if (stored >= 0 && stored < (int)Transition::Count) {
         g_cfg.transition = stored;
@@ -1347,6 +1496,7 @@ void LoadConfig() {
     g_cfg.radLiveFps = std::clamp(Wh_GetIntSetting(L"radLiveFps"), 10, 60);
     g_cfg.radCustomFirst = GetSettingString(L"radLivePriority") != L"live";
     // Flash fix: how long the finished picture covers the desktop.
+    g_matchFillFrame = Wh_GetIntSetting(L"matchFillFrame") != 0;
     g_holdMs = std::clamp(Wh_GetIntSetting(L"holdMs"), 200, 10000);
     g_holdPerMB = std::clamp(Wh_GetIntSetting(L"holdPerMB"), 0, 1000);
     g_holdMaxMs = std::clamp(Wh_GetIntSetting(L"holdMaxMs"), 200, 15000);
@@ -1467,35 +1617,54 @@ void SetFavorite(const std::wstring& path, bool on) {
 
 // (main thread only) The last list, reused while the folder is unchanged (its
 // last-write time moves when pictures are added, removed or renamed).
-std::wstring g_listFolder;
-FILETIME g_listStamp{};
-std::vector<std::wstring> g_listCache;
+struct FolderListing {
+    FILETIME stamp;
+    std::vector<std::wstring> paths;
+};
+std::unordered_map<std::wstring, FolderListing> g_folderListings;
 bool g_listValid = false;
 
+bool SameFolder(const std::wstring& a, const std::wstring& b);
+
+bool IsCutoutFolder(const std::wstring& path) {
+    return !path.empty() && !g_cfg.cutoutFolder.empty() && SameFolder(path, g_cfg.cutoutFolder);
+}
+
 std::vector<std::wstring> ListWallpapersAll(const std::wstring& folder) {
+    if (IsCutoutFolder(folder)) return {};
+    if (!g_listValid) {
+        g_folderListings.clear();
+        g_listValid = true;
+    }
     WIN32_FILE_ATTRIBUTE_DATA attr{};
-    const bool known =
-        !folder.empty() &&
-        GetFileAttributesEx(folder.c_str(), GetFileExInfoStandard, &attr);
-    if (known && g_listValid &&
-        _wcsicmp(g_listFolder.c_str(), folder.c_str()) == 0 &&
-        CompareFileTime(&g_listStamp, &attr.ftLastWriteTime) == 0) {
-        return g_listCache;
+    if (folder.empty() || !GetFileAttributesExW(folder.c_str(), GetFileExInfoStandard, &attr)) {
+        g_folderListings.erase(folder);
+        return {};
     }
-    std::vector<std::wstring> paths = ListWallpapersUncached(folder);
-    g_listValid = known;
-    if (known) {
-        g_listFolder = folder;
-        g_listStamp = attr.ftLastWriteTime;
-        g_listCache = paths;
-    }
+    auto it = g_folderListings.find(folder);
+    if (it != g_folderListings.end() && !CompareFileTime(&it->second.stamp, &attr.ftLastWriteTime))
+        return it->second.paths;
+    auto paths = ListWallpapersUncached(folder);
+    if (g_folderListings.size() >= 16) g_folderListings.clear();
+    g_folderListings[folder] = {attr.ftLastWriteTime, paths};
     return paths;
 }
 
-// The list the picker and next / previous / random use. With "favorites only"
-// on it is just the starred ones (never empty: with no favorites it shows all).
-std::vector<std::wstring> ListWallpapers(const std::wstring& folder) {
-    std::vector<std::wstring> all = ListWallpapersAll(folder);
+std::vector<std::wstring> KnownPictureFolders();
+
+// Keep individual folder checks separate from the combined carousel. Apply
+// favorites once, after merging, so unstarred folders cannot leak into Q.
+std::vector<std::wstring> LinkedWallpapers(bool filter = true) {
+    auto folders = KnownPictureFolders();
+    // Preserve explicitly selected network folders without monitoring them.
+    if (PathIsUNCW(g_cfg.folder.c_str()) && !IsCutoutFolder(g_cfg.folder))
+        folders.push_back(g_cfg.folder);
+    std::vector<std::wstring> all;
+    for (const auto& folder : folders) {
+        auto paths = ListWallpapersAll(folder);
+        all.insert(all.end(), paths.begin(), paths.end());
+    }
+    if (!filter) return all;
     if (!g_favOnly) {
         return all;
     }
@@ -3200,24 +3369,37 @@ struct DesktopWallpaperTarget {
     }
 };
 
-void SetMonitorWallpaper(const RECT& monitor, PCWSTR path) {
+// A desktop-specific frame must never overwrite a different desktop's BMP.
+std::wstring DesktopFrameKey(const RECT& monitor, const DesktopWallpaperTarget& desktops) {
+    auto key = L"fillFrame_" + std::to_wstring(monitor.left) + L"_" +
+               std::to_wstring(monitor.top);
+    if (!desktops.all && desktops.current) {
+        GUID id{};
+        WCHAR text[40]{};
+        if (SUCCEEDED(desktops.current->GetId(&id)) && StringFromGUID2(id, text, 40))
+            key += text;
+    }
+    return key;
+}
+
+bool SetMonitorWallpaper(const RECT& monitor, PCWSTR path) {
     ComPtr<IDesktopWallpaper> wallpaper;
     if (FAILED(CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL,
                                 IID_PPV_ARGS(wallpaper.GetAddressOf())))) {
-        return;
+        return false;
     }
     std::wstring id;
     if (MonitorIdFor(wallpaper.Get(), monitor, &id)) {
-        wallpaper->SetWallpaper(id.c_str(), path);
-        return;
+        return SUCCEEDED(wallpaper->SetWallpaper(id.c_str(), path));
     }
     // (Not matched: with a single monitor it's that one; otherwise the
     // others' wallpapers stay as they are.)
     UINT count = 0;
     wallpaper->GetMonitorDevicePathCount(&count);
     if (count == 1) {
-        wallpaper->SetWallpaper(nullptr, path);
+        return SUCCEEDED(wallpaper->SetWallpaper(nullptr, path));
     }
+    return false;
 }
 
 std::wstring CurrentWallpaperPath(const RECT& monitor) {
@@ -3415,7 +3597,22 @@ std::wstring VwPlayingPathFor(const RECT& monitor) {
 // What the picker / next / previous should treat as "the current wallpaper".
 std::wstring SelectedPathFor(const RECT& monitor) {
     std::wstring video = VwPlayingPathFor(monitor);
-    return video.empty() ? CurrentWallpaperPath(monitor) : video;
+    if (!video.empty()) return video;
+    const auto current = CurrentWallpaperPath(monitor);
+    if (!current.empty()) {
+        // Use the displayed frame's name even after the desktop setting changes.
+        auto key = L"fillFrame_" + std::to_wstring(monitor.left) + L"_" +
+                   std::to_wstring(monitor.top);
+        const std::wstring leaf = PathFindFileNameW(current.c_str());
+        if (leaf.compare(0, key.size(), key) == 0 && leaf.size() == key.size() + 44 &&
+            leaf[key.size()] == L'{' && leaf[key.size() + 37] == L'}')
+            key += leaf.substr(key.size(), 38);
+        const auto saved = GetStoredString(key.c_str());
+        const auto split = saved.find(L'|');
+        if (split != std::wstring::npos && !_wcsicmp(saved.substr(0, split).c_str(), current.c_str()))
+            return saved.substr(split + 1);
+    }
+    return current;
 }
 
 // ---- Media engine callback (runs on a Media Foundation thread)
@@ -4728,7 +4925,7 @@ ComPtr<IWICBitmapSource> LoadWallpaperPicture(
     PCWSTR path,
     SIZE size,
     DESKTOP_WALLPAPER_POSITION position,
-    D2D1_RECT_F* place) {
+    D2D1_RECT_F* place, bool* verticalFill = nullptr) {
     ComPtr<IWICBitmapDecoder> decoder;
     ComPtr<IWICBitmapFrameDecode> frame;
     if (FAILED(wic->CreateDecoderFromFilename(path, nullptr, GENERIC_READ,
@@ -4807,6 +5004,10 @@ ComPtr<IWICBitmapSource> LoadWallpaperPicture(
             scaledHeight =
                 std::max<UINT>(size.cy, (UINT)std::ceil(height * fill));
             break;
+    }
+    if (verticalFill) {
+        *verticalFill = position == DWPOS_FILL &&
+            (uint64_t)height * size.cx > (uint64_t)width * size.cy;
     }
     const WICRect crop = WallpaperCut(scaledWidth, scaledHeight, size);
     const UINT shownWidth = crop.Width;
@@ -9803,6 +10004,55 @@ static ComPtr<IWICBitmapSource> CaptureLiveOld(IWICImagingFactory* wic,
     return result;
 }
 
+// Materialize the exact WIC crop, including orientation and scale. Rotate
+// between two files so Windows never sees its current backing file rewritten.
+bool ApplyFillFrame(const DesktopWallpaperTarget& desktops,
+                    IWICImagingFactory* wic, IWICBitmapSource* picture,
+                    const RECT& monitor, const std::wstring& source) {
+    PWSTR local = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) return false;
+    std::wstring dir = std::wstring(local) + L"\\FastWallpaperSwitcher";
+    CoTaskMemFree(local);
+    if (!CreateDirectoryW(dir.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
+        return false;
+    const auto key = DesktopFrameKey(monitor, desktops);
+    const auto stem = dir + L"\\" + key;
+    auto target = stem + L"_0.bmp";
+    if (!_wcsicmp(CurrentWallpaperPath(monitor).c_str(), target.c_str()))
+        target = stem + L"_1.bmp";
+    if (!_wcsicmp(target.c_str(), source.c_str())) return false;
+    const auto temp = target + L".tmp";
+    bool saved = false;
+    {
+        ComPtr<IWICStream> stream;
+        ComPtr<IWICBitmapEncoder> encoder;
+        ComPtr<IWICBitmapFrameEncode> frame;
+        ComPtr<IWICBitmapSource> rgb;
+        WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
+        UINT w = 0, h = 0;
+        saved = SUCCEEDED(picture->GetSize(&w, &h)) &&
+            w == (UINT)(monitor.right - monitor.left) && h == (UINT)(monitor.bottom - monitor.top) &&
+            SUCCEEDED(WICConvertBitmapSource(format, picture, rgb.GetAddressOf())) &&
+            SUCCEEDED(wic->CreateStream(stream.GetAddressOf())) &&
+            SUCCEEDED(stream->InitializeFromFilename(temp.c_str(), GENERIC_WRITE)) &&
+            SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatBmp, nullptr, encoder.GetAddressOf())) &&
+            SUCCEEDED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) &&
+            SUCCEEDED(encoder->CreateNewFrame(frame.GetAddressOf(), nullptr)) &&
+            SUCCEEDED(frame->Initialize(nullptr)) && SUCCEEDED(frame->SetSize(w, h)) &&
+            SUCCEEDED(frame->SetPixelFormat(&format)) && format == GUID_WICPixelFormat24bppBGR &&
+            SUCCEEDED(frame->WriteSource(rgb.Get(), nullptr)) &&
+            SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
+    }
+    if (!saved || !MoveFileExW(temp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(temp.c_str());
+        return false;
+    }
+    if (!SetMonitorWallpaper(monitor, target.c_str())) return false;
+    desktops.Apply(target.c_str());
+    UserSetString(key.c_str(), (target + L"|" + source).c_str());
+    return true;
+}
+
 constexpr PCWSTR kTransitionClass = L"FastWallpaperSwitcherTransition";
 DWORD WINAPI WallpaperChangeThreadProc(LPVOID parameter) {
     std::unique_ptr<WallpaperChange> change((WallpaperChange*)parameter);
@@ -9834,6 +10084,7 @@ DWORD WINAPI WallpaperChangeThreadProc(LPVOID parameter) {
         }
     }
     D2D1_RECT_F pictureRect{};
+    bool verticalFill = false;
     const SIZE size{change->monitor.right - change->monitor.left,
                     change->monitor.bottom - change->monitor.top};
     // radCover: a one-frame "transition" straight to the new picture.
@@ -9852,7 +10103,7 @@ DWORD WINAPI WallpaperChangeThreadProc(LPVOID parameter) {
         canvas.Create(factory.Get()) &&
         ((length <= 0 && change->live) ||
          (picture = LoadWallpaperPicture(wic.Get(), change->path.c_str(), size,
-                                         wallpaperPosition, &pictureRect)))) {
+                                         wallpaperPosition, &pictureRect, &verticalFill)))) {
         // It doesn't take the mouse, and stays under the apps' windows,
         // just above the desktop.
         window = CreateWindowEx(WS_EX_LAYERED | WS_EX_TRANSPARENT |
@@ -10667,8 +10918,11 @@ DWORD WINAPI WallpaperChangeThreadProc(LPVOID parameter) {
                      change->monitorIndex);
         }
         DesktopWallpaperTarget desktops;
-        SetMonitorWallpaper(change->monitor, change->path.c_str());
-        desktops.Apply(change->path.c_str());
+        if (!verticalFill || !g_matchFillFrame || !window || !picture ||
+            !ApplyFillFrame(desktops, wic.Get(), picture.Get(), change->monitor, change->path)) {
+            if (SetMonitorWallpaper(change->monitor, change->path.c_str()))
+                desktops.Apply(change->path.c_str());
+        }
     }
     const double setTook = NowSeconds() - setStart;
     // How long to keep the still picture: the base hold, plus a bit for big
@@ -10887,12 +11141,460 @@ std::wstring InkSubjectKey(const std::wstring& wallpaper) {
     return key;
 }
 
-std::wstring InkSubjectFor(const std::wstring& wallpaper) {
-    std::wstring subject = GetStoredString(InkSubjectKey(wallpaper).c_str());
-    if (!subject.empty() && !PathFileExists(subject.c_str())) {
-        subject.clear();
+// A non-path marker keeps Delete effective across restarts and folder changes.
+constexpr wchar_t kNoAutoSubject[] = L"<disabled>";
+
+// Share hashes between the short-lived scanner, coverage and picker threads.
+// Reuse hashes while file identity,
+// size and write time are unchanged. Only successful matches are persisted.
+std::wstring SubjectFileHash(const std::wstring& path) {
+    struct Entry {
+        BY_HANDLE_FILE_INFORMATION info;
+        std::wstring digest;
+    };
+    static std::unordered_map<std::wstring, Entry> cache;
+    static std::mutex cacheLock;
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return {};
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(file, &info)) {
+        CloseHandle(file);
+        return {};
     }
-    return subject;
+    std::unique_lock guard(cacheLock);
+    auto it = cache.find(path);
+    if (it != cache.end()) {
+        const auto& old = it->second.info;
+        if (old.dwVolumeSerialNumber == info.dwVolumeSerialNumber &&
+            old.nFileIndexHigh == info.nFileIndexHigh && old.nFileIndexLow == info.nFileIndexLow &&
+            old.nFileSizeHigh == info.nFileSizeHigh && old.nFileSizeLow == info.nFileSizeLow &&
+            !CompareFileTime(&old.ftLastWriteTime, &info.ftLastWriteTime)) {
+            CloseHandle(file);
+            return it->second.digest;
+        }
+    }
+
+    guard.unlock();  // never hold the lock across a file read
+    HCRYPTPROV provider = 0;
+    HCRYPTHASH hash = 0;
+    bool ok = CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES,
+                                   CRYPT_VERIFYCONTEXT | CRYPT_SILENT) &&
+              CryptCreateHash(provider, CALG_SHA_256, 0, 0, &hash);
+    std::vector<BYTE> buffer(256 * 1024);
+    while (ok) {
+        DWORD count = 0;
+        ok = ReadFile(file, buffer.data(), (DWORD)buffer.size(), &count, nullptr);
+        if (!ok || !count) break;
+        ok = CryptHashData(hash, buffer.data(), count, 0);
+    }
+    BYTE bytes[32];
+    DWORD length = sizeof(bytes);
+    ok = ok && CryptGetHashParam(hash, HP_HASHVAL, bytes, &length, 0) &&
+         length == sizeof(bytes);
+    if (hash) CryptDestroyHash(hash);
+    if (provider) CryptReleaseContext(provider, 0);
+    CloseHandle(file);
+    if (!ok) return {};
+    std::wstring digest;
+    constexpr wchar_t hex[] = L"0123456789abcdef";
+    for (BYTE b : bytes) {
+        digest += hex[b >> 4];
+        digest += hex[b & 15];
+    }
+    guard.lock();
+    if (cache.size() >= 4096) cache.erase(cache.begin());
+    cache[path] = {info, digest};
+    return digest;
+}
+
+bool ScalesWallpaper() {
+    // Match the placement used by LoadWallpaperPicture. Fail closed if unknown.
+    ComPtr<IDesktopWallpaper> desktop;
+    DESKTOP_WALLPAPER_POSITION mode;
+    if (SUCCEEDED(CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL,
+                                   IID_PPV_ARGS(desktop.GetAddressOf()))) &&
+        SUCCEEDED(desktop->GetPosition(&mode))) {
+        return mode != DWPOS_CENTER && mode != DWPOS_TILE;
+    }
+    // The desktop COM server can be unavailable on worker threads.
+    wchar_t style[16]{}, tile[16]{};
+    DWORD styleBytes = sizeof(style), tileBytes = sizeof(tile);
+    constexpr PCWSTR key = L"Control Panel\\Desktop";
+    if (RegGetValueW(HKEY_CURRENT_USER, key, L"WallpaperStyle", RRF_RT_REG_SZ,
+                     nullptr, style, &styleBytes) != ERROR_SUCCESS ||
+        RegGetValueW(HKEY_CURRENT_USER, key, L"TileWallpaper", RRF_RT_REG_SZ,
+                     nullptr, tile, &tileBytes) != ERROR_SUCCESS || wcscmp(tile, L"0"))
+        return false;
+    return !wcscmp(style, L"2") || !wcscmp(style, L"6") ||
+           !wcscmp(style, L"10") || !wcscmp(style, L"22");
+}
+
+bool CompatibleSubjectSize(UINT w, UINT h, UINT width, UINT height) {
+    if (!w || !h || !width || !height) return false;
+    if (w == width && h == height) return true;
+    const double expected = double(width) * h;
+    if (std::abs(double(w) * height - expected) > expected * 0.001) return false;
+
+    return ScalesWallpaper();
+}
+
+bool ValidAutoSubject(IWICImagingFactory* wic, PCWSTR path, UINT width, UINT height,
+                      const std::wstring& hash) {
+    // Only cache verified alpha content. Placement is still checked every time.
+    static std::mutex alphaLock;
+    static std::unordered_map<std::wstring, SIZE> verified;
+    SIZE cached{};
+    {
+        std::lock_guard lock(alphaLock);
+        auto it = verified.find(hash);
+        if (it != verified.end()) cached = it->second;
+    }
+    if (cached.cx) return CompatibleSubjectSize(cached.cx, cached.cy, width, height);
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    GUID container{};
+    UINT w, h;
+    if (FAILED(wic->CreateDecoderFromFilename(path, nullptr, GENERIC_READ,
+            WICDecodeMetadataCacheOnDemand, decoder.GetAddressOf())) ||
+        FAILED(decoder->GetContainerFormat(&container)) ||
+        container != GUID_ContainerFormatPng ||
+        FAILED(decoder->GetFrame(0, frame.GetAddressOf())) ||
+        FAILED(frame->GetSize(&w, &h)) || w > 65536 || h > 65536 ||
+        !CompatibleSubjectSize(w, h, width, height)) {
+        return false;
+    }
+
+    // Alpha-capable PNGs can still be entirely opaque. Decode in bounded strips.
+    ComPtr<IWICBitmapSource> pixels;
+    if (FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppBGRA, frame.Get(),
+                                      pixels.GetAddressOf()))) {
+        return false;
+    }
+    const UINT stride = w * 4;
+    std::vector<BYTE> buffer(stride * 16);
+    bool visible = false, transparent = false;
+    for (UINT y = 0; y < h; y += 16) {
+        const UINT rows = (std::min)(16u, h - y);
+        WICRect rect{0, (INT)y, (INT)w, (INT)rows};
+        if (FAILED(pixels->CopyPixels(&rect, stride, stride * rows, buffer.data()))) {
+            return false;
+        }
+        for (UINT i = 3; i < stride * rows; i += 4) {
+            visible |= buffer[i] != 0;
+            transparent |= buffer[i] == 0;
+            if (visible && transparent) {
+                std::lock_guard lock(alphaLock);
+                if (verified.size() >= 4096) verified.erase(verified.begin());
+                verified[hash] = {(LONG)w, (LONG)h};
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Owned by the message thread. A child process owns CUDA and releases VRAM
+// when it exits. The timer polls completion without waiting in the picker.
+constexpr UINT_PTR kCutoutTimer = 2;
+struct CutoutJob {
+    std::wstring path, digest;
+    bool background = false;
+    bool requested = false;
+};
+std::vector<CutoutJob> g_cutoutJobs;
+HANDLE g_cutoutProcess = nullptr;
+std::wstring g_runningDigest;
+ULONGLONG g_nextBackgroundJob = 0;
+bool g_cutoutPaused = false;
+unsigned g_cutoutFailures = 0;
+unsigned g_consecutiveFailures = 0;
+
+bool CutoutFullscreen() {
+    QUERY_USER_NOTIFICATION_STATE state{};
+    if (SUCCEEDED(SHQueryUserNotificationState(&state)) &&
+        (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE))
+        return true;
+    HWND fg = GetForegroundWindow();
+    if (!fg || !VwIsRealAppWindow(fg) || (GetWindowLongW(fg, GWL_STYLE) & WS_CAPTION))
+        return false;
+    MONITORINFO info{sizeof(info)};
+    RECT r{};
+    return GetWindowRect(fg, &r) &&
+           GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &info) &&
+           r.left <= info.rcMonitor.left && r.top <= info.rcMonitor.top &&
+           r.right >= info.rcMonitor.right && r.bottom >= info.rcMonitor.bottom;
+}
+unsigned g_coverageRevision = 0;
+
+void CutoutNotice(const std::wstring& message);
+
+struct PendingRefresh {
+    std::wstring folder, staging, source, digest, original;
+};
+PendingRefresh g_refresh;
+
+std::wstring GeneratedPath(const std::wstring& folder, const std::wstring& digest) {
+    return folder + (folder.back() == L'\\' || folder.back() == L'/' ? L"" : L"\\") +
+           digest + L".png";
+}
+
+// Do not replace a named PNG, a manual selection, or a hash-named file
+// whose contents have changed since the mod last claimed it.
+bool CanRefresh(const std::wstring& source, const std::wstring& folder,
+                const std::wstring& digest) {
+    if (folder.empty() || digest.empty() || SubjectFileHash(source) != digest) return false;
+    const auto assigned = GetStoredString(InkSubjectKey(source).c_str());
+    if (assigned == kNoAutoSubject || (!assigned.empty() && PathFileExistsW(assigned.c_str())))
+        return false;
+    const auto target = GeneratedPath(folder, digest);
+    if (!PathFileExistsW(target.c_str())) return true;
+    auto hash = SubjectFileHash(target);
+    return !hash.empty() && GetStoredString((L"owner_" + InkSubjectKey(target)).c_str())
+                              == hash + L":" + digest;
+}
+
+bool FinishRefresh(bool success) {
+    auto pending = std::move(g_refresh);
+    g_refresh = {};
+    const auto& r = pending;
+    const auto file = GeneratedPath(r.staging, r.digest);
+    const auto target = GeneratedPath(r.folder, r.digest);
+    bool saved = false;
+    if (success && g_cfg.cutoutFolder == r.folder && g_cfg.autoMatchCutouts &&
+        CanRefresh(r.source, r.folder, r.digest) && SubjectFileHash(target) == r.original) {
+        const auto hash = SubjectFileHash(file);
+        if (!hash.empty() && MoveFileExW(file.c_str(), target.c_str(),
+                MOVEFILE_WRITE_THROUGH | (r.original.empty() ? 0 : MOVEFILE_REPLACE_EXISTING))) {
+            UserSetString((L"owner_" + InkSubjectKey(target)).c_str(),
+                          (hash + L":" + r.digest).c_str());
+            saved = true;
+        }
+    }
+    if (!saved) DeleteFileW(file.c_str());
+    RemoveDirectoryW(r.staging.c_str());
+    CutoutNotice(saved ? L"AI cutout saved. Shift+U to preview" :
+                         L"Cutout unchanged. Check worker.log or try again");
+    return saved;
+}
+
+std::wstring ResolveSubject(const std::wstring& wallpaper, const std::wstring& folder,
+                            std::wstring& missingDigest);
+
+bool StillNeedsCutout(const CutoutJob& job, const std::wstring& folder) {
+    const auto target = folder + L"\\" + job.digest + L".png";
+    if (PathFileExistsW(target.c_str()) || !PathFileExistsW(job.path.c_str())) return false;
+    std::wstring missing;
+    ResolveSubject(job.path, folder, missing);
+    return missing == job.digest;
+}
+
+void PumpCutouts(HWND hwnd) {
+    g_cutoutPaused = false;
+    if (g_cutoutProcess) {
+        if (WaitForSingleObject(g_cutoutProcess, 0) == WAIT_TIMEOUT) return;
+        DWORD code = 0;
+        bool success = GetExitCodeProcess(g_cutoutProcess, &code) && code == 0;
+        if (!g_refresh.staging.empty()) success = FinishRefresh(success);
+        if (!success) {
+            ++g_cutoutFailures;
+            ++g_consecutiveFailures;
+            Wh_Log(L"BiRefNet worker failed, see worker.log (exit %lu)", code);
+        } else {
+            g_consecutiveFailures = 0;
+        }
+        CloseHandle(g_cutoutProcess);
+        g_cutoutProcess = nullptr;
+        g_runningDigest.clear();
+        ++g_coverageRevision;
+        // Give the desktop a break between jobs. Back off further after errors.
+        g_nextBackgroundJob = GetTickCount64() + (g_consecutiveFailures ? 10000 : 1200);
+    }
+    if (g_consecutiveFailures >= 3) {
+        g_cutoutJobs.clear();
+        KillTimer(hwnd, kCutoutTimer);
+        return;
+    }
+    if (!g_cutoutJobs.empty() && g_cutoutJobs.front().background &&
+        g_cfg.pauseCutoutsFullscreen && CutoutFullscreen()) {
+        g_cutoutPaused = true;
+        return;
+    }
+    if (!g_cutoutJobs.empty() && g_cutoutJobs.front().background &&
+        GetTickCount64() < g_nextBackgroundJob) return;
+    while (!g_cutoutJobs.empty() && !g_unloading) {
+        auto job = std::move(g_cutoutJobs.front());
+        g_cutoutJobs.erase(g_cutoutJobs.begin());
+        const auto& helper = g_cfg.cutoutHelper;
+        const auto python = helper + L"\\.venv\\Scripts\\pythonw.exe";
+        const auto script = helper + L"\\worker.py";
+        const auto& folder = g_cfg.cutoutFolder;
+        if (job.requested ? !CanRefresh(job.path, folder, job.digest)
+                          : !StillNeedsCutout(job, folder)) {
+            if (job.requested) CutoutNotice(L"Skipped. Wallpaper or cutout selection changed");
+            // Process at most one potentially expensive recheck per timer tick.
+            if (!g_cutoutJobs.empty()) return;
+            break;
+        }
+        if (!PathFileExistsW(python.c_str()) || !PathFileExistsW(script.c_str()) ||
+            !PathFileExistsW((helper + L"\\birefnet-general.onnx").c_str())) {
+            ++g_cutoutFailures;
+            g_consecutiveFailures = 3;
+            if (job.requested) CutoutNotice(L"AI helper missing. Check the helper folder");
+            Wh_Log(L"Missing BiRefNet installation. Run setup.cmd in the AI helper folder.");
+            g_cutoutJobs.clear();
+            break;
+        }
+        auto limit = g_cfg.cutoutResolution;
+        if (limit != L"1080" && limit != L"original") limit = L"1440";
+        if (!ScalesWallpaper()) limit = L"original";
+        auto output = folder;
+        if (job.requested) {
+            GUID id{};
+            wchar_t tag[40]{};
+            if (FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, tag, ARRAYSIZE(tag))) {
+                CutoutNotice(L"Could not start regeneration");
+                continue;
+            }
+            output += L"\\.refresh-";
+            output += tag;
+            if (!CreateDirectoryW(output.c_str(), nullptr)) {
+                CutoutNotice(L"Cannot write to the shared cutout folder");
+                continue;
+            }
+            g_refresh = {folder, output, job.path, job.digest,
+                         SubjectFileHash(GeneratedPath(folder, job.digest))};
+        }
+        // Paths cannot contain quotes. End the folder with a dot so a trailing
+        // separator cannot escape its closing quote in the Windows argv parser.
+        auto command = L"\"" + python + L"\" -I \"" + script + L"\" \"" + job.path +
+                       L"\" \"" + output + L"\\.\" " + job.digest + L" " + limit;
+        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+        PROCESS_INFORMATION child{};
+        if (!CreateProcessW(python.c_str(), command.data(), nullptr, nullptr, FALSE,
+                            CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr,
+                            helper.c_str(), &startup, &child)) {
+            Wh_Log(L"Could not launch BiRefNet (%lu)", GetLastError());
+            if (job.requested) FinishRefresh(false);
+            ++g_cutoutFailures;
+            g_consecutiveFailures = 3;
+            g_cutoutJobs.clear();
+            break;
+        }
+        CloseHandle(child.hThread);
+        g_cutoutProcess = child.hProcess;
+        g_runningDigest = job.digest;
+        return;
+    }
+    KillTimer(hwnd, kCutoutTimer);
+}
+
+bool QueueCutout(const std::wstring& path, const std::wstring& digest,
+                 bool background = false, bool requested = false) {
+    if ((!requested && !g_cfg.generateCutouts) || g_unloading || !g_hwnd || (!requested && g_consecutiveFailures >= 3) ||
+        digest == g_runningDigest ||
+        g_cfg.cutoutHelper.empty() || PathIsRelativeW(g_cfg.cutoutHelper.c_str()) ||
+        PathIsUNCW(g_cfg.cutoutHelper.c_str()) || PathIsRelativeW(g_cfg.cutoutFolder.c_str()) ||
+        g_cfg.cutoutHelper.find(L'"') != std::wstring::npos ||
+        g_cfg.cutoutFolder.find(L'"') != std::wstring::npos ||
+        path.find(L'"') != std::wstring::npos || !PathFileExistsW(path.c_str())) return false;
+    for (auto it = g_cutoutJobs.begin(); it != g_cutoutJobs.end(); ++it) {
+        if (it->digest != digest) continue;
+        if (it->requested) return false;
+        if (!background) {
+            *it = {path, digest, false, requested};
+            std::rotate(g_cutoutJobs.begin(), it, it + 1);
+        }
+        return true;
+    }
+    if (g_cutoutJobs.empty() && !g_cutoutProcess &&
+        !SetTimer(g_hwnd, kCutoutTimer, 400, nullptr)) return false;
+    if (background) g_cutoutJobs.push_back({path, digest, true});
+    else g_cutoutJobs.insert(g_cutoutJobs.begin(), {path, digest, false, requested});
+    return true;
+}
+
+std::wstring ResolveSubject(const std::wstring& wallpaper, const std::wstring& folder,
+                            std::wstring& missingDigest) {
+    missingDigest.clear();
+    const auto subject = GetStoredString(InkSubjectKey(wallpaper).c_str());
+    if (subject == kNoAutoSubject) return {};
+    if (!subject.empty() && PathFileExists(subject.c_str())) return subject;
+    if (folder.empty() || wallpaper.empty() || VwIsVideoFile(wallpaper)) return {};
+
+    std::wstring base = folder;
+    if (base.back() != L'\\' && base.back() != L'/') base += L'\\';
+    const auto name = PathFindFileNameW(wallpaper.c_str());
+    const std::wstring stem(name, PathFindExtensionW(name) - name);
+    const auto digest = SubjectFileHash(wallpaper);
+    if (digest.empty()) return {};
+    const auto mapping = L"cutout_" + InkSubjectKey(base) + L"_" + digest;
+    const auto remembered = GetStoredString(mapping.c_str());
+    std::vector<std::wstring> names;
+    // Explicit aliases stay inside the shared directory. A hash key prevents
+    // a second wallpaper with the same basename inheriting the wrong cutout.
+    wchar_t alias[260]{};
+    const auto ini = base + L"cutout-matches.ini";
+    if (PathFileExistsW(ini.c_str()) &&
+        GetPrivateProfileStringW(L"matches", digest.c_str(), L"", alias,
+                                 ARRAYSIZE(alias), ini.c_str()) > 0 &&
+        !wcspbrk(alias, L"\\/:") && !_wcsicmp(PathFindExtensionW(alias), L".png"))
+        names.emplace_back(alias);
+    names.push_back(digest + L".png");
+    // A digest filename belongs exclusively to that content.
+    const bool reserved = stem.size() == 64 &&
+        stem.find_first_not_of(L"0123456789abcdefABCDEF") == std::wstring::npos;
+    for (PCWSTR suffix : {L".png", L"_cutout.png", L"_nobg.png", L"CO.png", L"CO2.png"}) {
+        if (!reserved || *suffix != L'.') names.push_back(stem + suffix);
+    }
+    const auto directCount = names.size();
+    if (!remembered.empty() && remembered.find_first_of(L"\\/:") == std::wstring::npos &&
+        std::find(names.begin(), names.end(), remembered) == names.end()) {
+        names.push_back(remembered);
+    }
+
+    ComPtr<IWICImagingFactory> wic;
+    UINT width = 0, height = 0;
+    for (size_t index = 0; index < names.size(); ++index) {
+        const auto& leaf = names[index];
+        const auto candidate = base + leaf;
+        if (!_wcsicmp(candidate.c_str(), wallpaper.c_str()) ||
+            !PathFileExistsW(candidate.c_str())) continue;
+        if (!wic) {
+            ComPtr<IWICBitmapDecoder> decoder;
+            ComPtr<IWICBitmapFrameDecode> frame;
+            if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                    CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.GetAddressOf()))) ||
+                FAILED(wic->CreateDecoderFromFilename(wallpaper.c_str(), nullptr,
+                    GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.GetAddressOf())) ||
+                FAILED(decoder->GetFrame(0, frame.GetAddressOf())) ||
+                FAILED(frame->GetSize(&width, &height))) return {};
+        }
+        // Bind the PNG to one wallpaper until the PNG itself is replaced.
+        const auto png = SubjectFileHash(candidate);
+        if (png.empty()) continue;
+        const auto ownerKey = L"owner_" + InkSubjectKey(candidate);
+        // Validate outside the binding lock. Only one wallpaper can claim a PNG.
+        if (!ValidAutoSubject(wic.Get(), candidate.c_str(), width, height, png)) continue;
+        static std::mutex bindings;
+        std::lock_guard guard(bindings);
+        const auto owner = GetStoredString(ownerKey.c_str());
+        const auto binding = png + L":" + digest;
+        if (owner != binding && (owner.starts_with(png + L":") ||
+            index >= directCount)) continue;
+        if (owner != binding && !UserSetString(ownerKey.c_str(), binding.c_str())) continue;
+        if (leaf != remembered) UserSetString(mapping.c_str(), leaf.c_str());
+        return candidate;
+    }
+    missingDigest = digest;
+    return {};
+}
+
+std::wstring InkSubjectFor(const std::wstring& wallpaper) {
+    std::wstring missing;
+    auto result = ResolveSubject(wallpaper, g_cfg.autoMatchCutouts ? g_cfg.cutoutFolder : L"", missing);
+    if (!missing.empty()) QueueCutout(wallpaper, missing);
+    return result;
 }
 
 // A picture of the folder comes in as the wallpaper, with the transition
@@ -11134,7 +11836,7 @@ void StepWallpaper(int step) {
         }
         Wh_Log(L"Wallhaven list is not ready yet: using images");
     }
-    const std::vector<std::wstring> paths = ListWallpapers(g_cfg.folder);
+    const std::vector<std::wstring> paths = LinkedWallpapers();
     if (paths.empty()) {
         // No pictures there (or no folder chosen yet): the picker asks for
         // a folder.
@@ -17171,6 +17873,62 @@ void RadStartClose() {
     CarKick();
 }
 
+void CutoutNotice(const std::wstring& message) {
+    if (!g_car.hwnd) return;
+    SetSwitchNote(message, 4.0);
+    CarKick();
+}
+
+void SelectedCutout(bool regenerate) {
+    auto& c = g_car;
+    if (c.switchTo >= 0 || c.paths.empty()) return;
+    const int index = CarIndex(c.target);
+    if (index < 0 || index >= (int)c.paths.size()) return;
+    const auto path = c.wh && index < (int)c.whItems.size()
+        ? WhLocalPath(c.whItems[index]) : c.paths[index];
+    std::wstring missing;
+    const auto current = ResolveSubject(path, g_cfg.autoMatchCutouts ? g_cfg.cutoutFolder : L"", missing);
+    if (!regenerate) {
+        if (current.empty() || _wcsicmp(PathFindExtensionW(current.c_str()), L".png")) {
+            CutoutNotice(L"No PNG to preview. Shift+G generates one in Images");
+            return;
+        }
+        if ((INT_PTR)ShellExecuteW(nullptr, L"open", current.c_str(), nullptr, nullptr,
+                                   SW_SHOWNORMAL) <= 32)
+            CutoutNotice(L"Could not open the PNG viewer");
+        else ClosePanel();
+        return;
+    }
+    if (c.we || c.wh || VwIsVideoFile(path)) {
+        CutoutNotice(L"Select a local still image to generate a cutout");
+        return;
+    }
+    if (g_cfg.cutoutFolder.empty() || !g_cfg.autoMatchCutouts) {
+        CutoutNotice(g_cfg.cutoutFolder.empty() ? L"Choose a shared folder with Shift+F" :
+                                                  L"Enable automatic cutout matching first");
+        return;
+    }
+    if (GetStoredString(InkSubjectKey(path).c_str()) == kNoAutoSubject) {
+        CutoutNotice(L"Cutouts disabled. Shift+Delete restores matching");
+        return;
+    }
+    const auto digest = SubjectFileHash(path);
+    if (digest.empty() || (!current.empty() &&
+        _wcsicmp(current.c_str(), GeneratedPath(g_cfg.cutoutFolder, digest).c_str())) ||
+        !CanRefresh(path, g_cfg.cutoutFolder, digest)) {
+        CutoutNotice(L"Manual or original PNG protected. Shift+U to preview");
+        return;
+    }
+    if (g_runningDigest == digest) {
+        CutoutNotice(L"Already generating this cutout");
+        return;
+    }
+    if (QueueCutout(path, digest, false, true)) {
+        g_consecutiveFailures = g_cutoutFailures = 0;
+        CutoutNotice(L"AI cutout queued. Shift+U to preview when ready");
+    } else CutoutNotice(L"Already queued or helper path unavailable");
+}
+
 void CarApply(bool chooseSubject = false) {
     if (g_car.rad && !chooseSubject) {
         if (g_car.switchTo < 0 &&
@@ -17343,6 +18101,7 @@ std::vector<WhItem> WhListDownloaded() {
         ULONGLONG t;
     };
     std::vector<Entry> files;
+    if (IsCutoutFolder(WhDownloadFolder())) return {};
     const std::wstring base = WhDownloadFolder() + L"\\";
     WIN32_FIND_DATA data;
     HANDLE find = FindFirstFileEx((base + L"*").c_str(), FindExInfoBasic, &data,
@@ -17462,7 +18221,7 @@ void WhToggleGallery() {
 
 // W: switch the picker between Images, Wallpaper Engine and Wallhaven in
 // place. `only` >= 0 goes to that mode only (0 images, 1 WE, 2 Wallhaven).
-void CarToggleMode(int only = -1) {
+void CarToggleMode(int only = -1, const std::wstring& jumpFolder = {}) {
     CarouselState& C = g_car;
     if (!C.hwnd || C.switchTo >= 0) {
         return;
@@ -17551,7 +18310,7 @@ void CarToggleMode(int only = -1) {
             }
             want = 2;
         } else {
-            paths = ListWallpapers(g_cfg.folder);
+            paths = LinkedWallpapers();
             if (paths.empty()) {
                 Wh_Log(L"No images in the folder");
                 why = L"No images in the folder";
@@ -17600,7 +18359,18 @@ void CarToggleMode(int only = -1) {
     } else if (want == 2) {
         start = WhCurrentIndex(C.whItems, C.monitor);
     } else {
-        start = IndexOfPath(C.paths, SelectedPathFor(C.monitor));
+        if (!jumpFolder.empty()) {
+            auto prefix = jumpFolder;
+            if (prefix.back() != L'\\') prefix += L'\\';
+            for (size_t i = 0; i < C.paths.size(); ++i) {
+                if (!_wcsnicmp(C.paths[i].c_str(), prefix.c_str(), prefix.size())) {
+                    start = (int)i;
+                    break;
+                }
+            }
+            if (start < 0 && g_favOnly) SetSwitchNote(L"No favorites here. Press Q for all images.");
+        }
+        if (start < 0) start = IndexOfPath(C.paths, SelectedPathFor(C.monitor));
         if (start < 0) start = IndexOfPath(C.paths, g_lastPath);
     }
     C.target = std::max(0, start);
@@ -17678,7 +18448,7 @@ void CarToggleFavOnly() {
     }
     if (!g_favOnly) {
         bool any = false;
-        for (const auto& p : ListWallpapersAll(g_cfg.folder)) {
+        for (const auto& p : LinkedWallpapers(false)) {
             if (IsFavorite(p)) {
                 any = true;
                 break;
@@ -17718,7 +18488,7 @@ std::vector<std::wstring> FolderHistoryLoad() {
         }
         const std::wstring p = FolderNormalize(raw.substr(start, end - start));
         start = end + 1;
-        if (p.empty()) {
+        if (p.empty() || IsCutoutFolder(p)) {
             continue;
         }
         bool dup = false;
@@ -17732,6 +18502,155 @@ std::vector<std::wstring> FolderHistoryLoad() {
     return out;
 }
 
+// The timer owns the scan object except while the tracked thread is running.
+// Polling makes offline folders and changes to the saved list self-healing.
+constexpr UINT_PTR kScanTimer = 3;
+struct PictureStamp {
+    FILETIME written;
+    DWORD high, low;
+    bool checked;
+};
+struct Coverage {
+    unsigned matched = 0, total = 0;
+    std::wstring Label() const {
+        return std::to_wstring(matched) + L" / " + std::to_wstring(total);
+    }
+};
+struct CutoutScan {
+    bool countOnly = false, match = true;
+    Coverage all;
+    std::unordered_map<std::wstring, Coverage> counts;
+    std::vector<std::wstring> folders;
+    std::wstring output;
+    std::unordered_map<std::wstring, PictureStamp> previous;
+    std::vector<CutoutJob> ready;
+    std::atomic<bool> cancelled{false};
+};
+std::unique_ptr<CutoutScan> g_scan;
+HANDLE g_scanThread = nullptr;
+
+bool SameFolder(const std::wstring& a, const std::wstring& b) {
+    if (!_wcsicmp(a.c_str(), b.c_str())) return true;
+    auto identify = [](const std::wstring& path, BY_HANDLE_FILE_INFORMATION& info) {
+        HANDLE h = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE |
+            FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        bool ok = GetFileInformationByHandle(h, &info);
+        CloseHandle(h);
+        return ok;
+    };
+    BY_HANDLE_FILE_INFORMATION x{}, y{};
+    return identify(a, x) && identify(b, y) && x.dwVolumeSerialNumber == y.dwVolumeSerialNumber &&
+           x.nFileIndexHigh == y.nFileIndexHigh && x.nFileIndexLow == y.nFileIndexLow;
+}
+
+DWORD WINAPI ScanLocalPictures(void* context) {
+    auto& scan = *static_cast<CutoutScan*>(context);
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    decltype(scan.previous) current;
+    for (auto folder : scan.folders) {
+        if (scan.cancelled || g_unloading) break;
+        if (!scan.output.empty() && SameFolder(folder, scan.output)) continue;
+        const auto directory = folder;
+        if (folder.back() != L'\\') folder += L'\\';
+        WIN32_FIND_DATAW data{};
+        HANDLE find = FindFirstFileExW((folder + L"*").c_str(), FindExInfoBasic, &data,
+                                       FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
+        if (find == INVALID_HANDLE_VALUE) continue;
+        do {
+            if (scan.cancelled || g_unloading) break;
+            if (data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_OFFLINE |
+                                          FILE_ATTRIBUTE_TEMPORARY)) continue;
+            if (!data.nFileSizeLow && !data.nFileSizeHigh) continue;
+            PCWSTR ext = PathFindExtensionW(data.cFileName);
+            bool image = false;
+            for (auto type : kWallpaperTypes) image |= !_wcsicmp(type, ext);
+            if (!image) continue;
+            auto path = folder + data.cFileName;
+            if (scan.countOnly) {
+                auto& count = scan.counts[directory];
+                ++count.total;
+                ++scan.all.total;
+                std::wstring missing;
+                if (!ResolveSubject(path, scan.match ? scan.output : L"", missing).empty()) {
+                    ++count.matched;
+                    ++scan.all.matched;
+                }
+                continue;
+            }
+            auto& stamp = current[path];
+            stamp = {data.ftLastWriteTime, data.nFileSizeHigh, data.nFileSizeLow, false};
+            auto old = scan.previous.find(path);
+            if (old == scan.previous.end() || old->second.high != stamp.high ||
+                old->second.low != stamp.low ||
+                CompareFileTime(&old->second.written, &stamp.written)) continue;
+            stamp.checked = old->second.checked;
+            if (stamp.checked || scan.ready.size() >= 4) continue;
+            // A downloader can still hold an exclusive writer after size stabilizes.
+            HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                      OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE) continue;
+            std::wstring missing;
+            ResolveSubject(path, scan.output, missing);
+            CloseHandle(file);
+            if (!missing.empty()) scan.ready.push_back({path, missing, true});
+            stamp.checked = true;
+        } while (FindNextFileW(find, &data));
+        FindClose(find);
+    }
+    scan.previous.swap(current);
+    CoUninitialize();
+    return 0;
+}
+
+void RefreshCutoutMonitor(HWND hwnd) {
+    g_cutoutFailures = g_consecutiveFailures = 0;
+    g_nextBackgroundJob = 0;
+    g_cutoutPaused = false;
+    if (g_scan) g_scan->cancelled = true;
+    KillTimer(hwnd, kScanTimer);
+    if (g_cfg.monitorCutouts && g_cfg.generateCutouts && g_cfg.autoMatchCutouts &&
+        !g_cfg.cutoutFolder.empty() && !g_cfg.cutoutHelper.empty())
+        SetTimer(hwnd, kScanTimer, 3000, nullptr);
+}
+
+std::vector<std::wstring> KnownPictureFolders() {
+    auto folders = FolderHistoryLoad();
+    folders.push_back(g_cfg.folder);
+    folders.push_back(g_cfg.configuredFolder);
+    std::vector<std::wstring> local;
+    for (auto path : folders) {
+        std::replace(path.begin(), path.end(), L'/', L'\\');
+        path = FolderNormalize(path);
+        if (path.empty() || PathIsRelativeW(path.c_str()) || PathIsUNCW(path.c_str()) || IsCutoutFolder(path)) continue;
+        if (std::none_of(local.begin(), local.end(), [&](const auto& f) {
+                return SameFolder(f, path);
+            })) local.push_back(path);
+    }
+    return local;
+}
+
+void PollCutoutMonitor() {
+    if (g_scanThread) {
+        if (WaitForSingleObject(g_scanThread, 0) != WAIT_OBJECT_0) return;
+        CloseHandle(g_scanThread);
+        g_scanThread = nullptr;
+    }
+    if (g_unloading || g_consecutiveFailures >= 3 || !g_cfg.monitorCutouts || !g_cfg.generateCutouts ||
+        !g_cfg.autoMatchCutouts || g_cfg.cutoutFolder.empty()) return;
+    auto local = KnownPictureFolders();
+    if (!g_scan || g_scan->cancelled || g_scan->folders != local) {
+        std::erase_if(g_cutoutJobs, [](const auto& job) { return job.background; });
+        g_scan = std::make_unique<CutoutScan>();
+        g_scan->folders = std::move(local);
+        g_scan->output = FolderNormalize(g_cfg.cutoutFolder);
+    }
+    for (const auto& job : g_scan->ready) QueueCutout(job.path, job.digest, true);
+    g_scan->ready.clear();
+    if (g_scan->folders.empty() || g_cutoutJobs.size() >= 4) return;
+    g_scanThread = CreateThread(nullptr, 0, ScanLocalPictures, g_scan.get(), 0, nullptr);
+}
+
 void FolderHistorySave(const std::vector<std::wstring>& list) {
     std::wstring s;
     for (const auto& p : list) {
@@ -17742,7 +18661,7 @@ void FolderHistorySave(const std::vector<std::wstring>& list) {
 
 void FolderHistoryAdd(const std::wstring& folder) {
     const std::wstring p = FolderNormalize(folder);
-    if (p.empty() || !PathFileExists(p.c_str())) {
+    if (p.empty() || IsCutoutFolder(p) || !PathFileExists(p.c_str())) {
         return;
     }
     std::vector<std::wstring> list = FolderHistoryLoad();
@@ -17756,6 +18675,81 @@ void FolderHistoryAdd(const std::wstring& folder) {
         list.erase(list.begin());
     }
     FolderHistorySave(list);
+}
+
+// Results are read only after the worker exits. Closing the overlay cancels
+// the scan without blocking the picker on disk access.
+std::unique_ptr<CutoutScan> g_counting, g_coverage;
+HANDLE g_countThread = nullptr;
+unsigned g_countRevision = 0;
+
+void RequestCoverage() {
+    if (g_counting) g_counting->cancelled = true;
+    ++g_coverageRevision;
+}
+
+bool UpdateCoverage() {
+    bool redraw = false;
+    if (g_countThread) {
+        if (WaitForSingleObject(g_countThread, 0) != WAIT_OBJECT_0) return false;
+        CloseHandle(g_countThread);
+        g_countThread = nullptr;
+        if (!g_counting->cancelled) {
+            g_coverage = std::move(g_counting);
+            redraw = true;
+        }
+    }
+    if (g_countRevision != g_coverageRevision && !g_unloading) {
+        g_counting = std::make_unique<CutoutScan>();
+        g_counting->countOnly = true;
+        g_counting->match = g_cfg.autoMatchCutouts;
+        g_counting->folders = KnownPictureFolders();
+        g_counting->output = FolderNormalize(g_cfg.cutoutFolder);
+        g_countThread = CreateThread(nullptr, 0, ScanLocalPictures, g_counting.get(), 0, nullptr);
+        if (g_countThread) g_countRevision = g_coverageRevision;
+        redraw = true;
+    }
+    return redraw;
+}
+
+// A folder has one role. Never let an old pickedFolder or a cached list
+// put generated PNGs back into the wallpaper carousel.
+void SelectRemainingFolder(const std::vector<std::wstring>& folders) {
+    g_cfg.folder.clear();
+    g_listValid = false;
+    for (const auto& path : folders) {
+        if (!ListWallpapersAll(path).empty()) {
+            g_cfg.folder = path;
+            break;
+        }
+    }
+    UserSetString(L"pickedFolder", g_cfg.folder.c_str());
+}
+
+void ReconcileFolders() {
+    g_listValid = false;
+    auto folders = FolderHistoryLoad();
+    if (!g_cfg.cutoutFolder.empty()) FolderHistorySave(folders);
+    if (IsCutoutFolder(g_cfg.folder)) SelectRemainingFolder(folders);
+    if (!g_cfg.folder.empty()) FolderHistoryAdd(g_cfg.folder);
+}
+
+bool SetSharedFolder(HWND hwnd, const std::wstring& path) {
+    const auto setting = GetSettingString(L"cutoutFolder");
+    if (!path.empty()) {
+        if (!PathIsDirectoryW(path.c_str())) return false;
+        if (!UserSetString(L"cutoutSettingAtPick", setting.c_str()) ||
+            !UserSetString(L"pickedCutoutFolder", path.c_str())) return false;
+    } else {
+        UserDeleteValue(L"pickedCutoutFolder");
+    }
+    g_cfg.cutoutFolder = path.empty() ? setting : path;
+    ReconcileFolders();
+    g_cutoutJobs.clear();
+    RefreshCutoutMonitor(hwnd);
+    g_coverage.reset();
+    RequestCoverage();
+    return true;
 }
 
 struct FolderRow {
@@ -17787,6 +18781,7 @@ void FoClose() {
     if (!h) {
         return;
     }
+    if (g_counting) g_counting->cancelled = true;
     g_fo.hwnd = nullptr;  // (messages sent while it is destroyed see no window)
     DestroyWindow(h);
     g_fo.canvas.Destroy();
@@ -17797,7 +18792,7 @@ void FoClose() {
 
 float FoRowTop(int i) {
     const FolderOverlay& F = g_fo;
-    const bool add = i == (int)F.rows.size();
+    const bool add = i >= (int)F.rows.size();
     return F.margin + F.headerH + i * F.rowH + (add ? F.sepGap : 0.0f);
 }
 
@@ -17817,7 +18812,7 @@ D2D1_RECT_F FoCrossRect(int i) {
 
 int FoRowAt(float x, float y) {
     const int n = (int)g_fo.rows.size();
-    for (int i = 0; i <= n; i++) {
+    for (int i = 0; i <= n + 1; i++) {
         const D2D1_RECT_F r = FoRowRect(i);
         if (x >= r.left && x <= r.right && y >= r.top && y < r.bottom) {
             return i;
@@ -17843,16 +18838,16 @@ void FoLayout() {
     const float mw = (float)(F.monitor.right - F.monitor.left);
     const float mh = (float)(F.monitor.bottom - F.monitor.top);
     F.margin = std::round(40 * s);
-    F.width = std::round(std::min(440 * s, mw * 0.9f - 2 * F.margin));
+    F.width = std::round(std::min(474 * s, mw * 0.9f - 2 * F.margin));
     F.pad = std::round(8 * s);
-    F.headerH = std::round(50 * s);
+    F.headerH = std::round(56 * s);
     F.footerH = std::round(42 * s);
     F.sepGap = std::round(10 * s);
     const float room =
         mh * 0.9f - 2 * F.margin - F.headerH - F.footerH - F.sepGap;
-    F.rowH = std::clamp(std::floor(room / (float)(n + 1)), std::round(36 * s),
+    F.rowH = std::clamp(std::floor(room / (float)(n + 2)), std::round(36 * s),
                         std::round(54 * s));
-    F.height = F.headerH + (n + 1) * F.rowH + F.sepGap + F.footerH;
+    F.height = F.headerH + (n + 2) * F.rowH + F.sepGap + F.footerH;
     F.size = {(LONG)(F.width + 2 * F.margin), (LONG)(F.height + 2 * F.margin)};
     F.pos = {F.monitor.left + (LONG)((mw - F.size.cx) / 2),
              F.monitor.top + (LONG)((mh - F.size.cy) / 2)};
@@ -17965,8 +18960,27 @@ void FoDraw() {
     t->DrawRoundedRectangle({panel, R, R}, b, 1.0f);
 
     // Title.
-    FoText(t, b, L"Folders", F.fHead.Get(), panel.left + F.pad + 10 * s,
+    FoText(t, b, L"AI Cutouts", F.fHead.Get(), panel.left + F.pad + 10 * s,
            M + 14 * s, F.width * 0.5f, 22 * s, D2D1::ColorF(1, 1, 1, 0.45f));
+
+    const float right = panel.right - F.pad - 10 * s;
+    const float left = panel.left + F.pad + 10 * s;
+    std::wstring status = g_coverage ? g_coverage->all.Label() + L" cutouts" : L"Checking cutouts\u2026";
+    if (g_consecutiveFailures >= 3) status += L"  \u00B7  AI stopped (R retry)";
+    else if (g_cutoutPaused) status += L"  \u00B7  Paused";
+    else if (g_coverage && g_cutoutProcess) status += L"  \u00B7  Generating";
+    else if (g_coverage && !g_cutoutJobs.empty()) status += L"  \u00B7  Queued";
+    else if (g_coverage && g_countThread) status += L"  \u00B7  Checking";
+    else if (g_cutoutFailures) status += L"  \u00B7  Error (R retry)";
+    FoText(t, b, status, F.fHead.Get(), left + 82*s, M + 14*s, right-left-82*s,
+           22*s, D2D1::ColorF(0.65f, 0.86f, 1.f, 0.96f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    b->SetColor(D2D1::ColorF(1,1,1,0.10f));
+    t->FillRectangle({left, M+42*s, right, M+45*s}, b);
+    if (g_coverage && g_coverage->all.total) {
+        const auto& count = g_coverage->all;
+        b->SetColor(D2D1::ColorF(0.55f,0.85f,1.f,0.95f));
+        t->FillRectangle({left,M+42*s,left+(right-left)*count.matched/count.total,M+45*s}, b);
+    }
 
     // The highlight slides between rows.
     {
@@ -17987,16 +19001,27 @@ void FoDraw() {
                     1.0f);
     }
 
-    for (int i = 0; i <= n; i++) {
+    for (int i = 0; i <= n + 1; i++) {
         const D2D1_RECT_F r = FoRowRect(i);
         const float cy = (r.top + r.bottom) / 2;
         const bool add = i == n;
         const bool sel = F.sel == i;
-        const bool ok = add || F.rows[i].exists;
+        const bool ok = i >= n || F.rows[i].exists;
         const float numX = r.left + 8 * s, numW = 28 * s;
         const float tx = r.left + std::round(46 * s);
         float textRight = r.right - std::round(14 * s);
 
+        if (i == n + 1) {
+            FoText(t, b, L"PNG", F.fPath.Get(), numX, r.top, numW, F.rowH,
+                   D2D1::ColorF(0.55f,0.85f,1.f,0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            FoText(t, b, L"Shared cutout folder", F.fName.Get(), tx, cy-18*s,
+                   textRight-tx-65*s, 17*s, D2D1::ColorF(1,1,1,sel ? 1.f : 0.82f));
+            FoText(t, b, g_cfg.cutoutFolder.empty() ? L"Choose a folder\u2026" : g_cfg.cutoutFolder,
+                   F.fPath.Get(), tx, cy+s, textRight-tx, 15*s, D2D1::ColorF(1,1,1,0.6f));
+            FoText(t, b, L"Shift+F", F.fPath.Get(), textRight-60*s, cy-18*s, 60*s, 17*s,
+                   D2D1::ColorF(1,1,1,0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            continue;
+        }
         if (add) {
             // A plus in the number column.
             const float px = numX + numW / 2, a = 5 * s;
@@ -18046,6 +19071,16 @@ void FoDraw() {
         t->DrawLine(D2D1::Point2F(ccx - a, ccy + a),
                     D2D1::Point2F(ccx + a, ccy - a), b, lw);
         textRight = c.left - 8 * s;
+        if (g_coverage && ok) {
+            for (const auto& [path, count] : g_coverage->counts) {
+                if (_wcsicmp(path.c_str(), F.rows[i].path.c_str())) continue;
+                FoText(t, b, count.Label(), F.fPath.Get(), textRight-86*s, r.top,
+                       86*s, F.rowH, D2D1::ColorF(0.65f,0.86f,1.f,0.85f),
+                       DWRITE_TEXT_ALIGNMENT_TRAILING);
+                textRight -= 94*s;
+                break;
+            }
+        }
 
         const float tw = std::max(20.0f, textRight - tx);
         FoText(t, b, F.rows[i].name, F.fName.Get(), tx, cy - 18 * s, tw, 17 * s,
@@ -18060,14 +19095,24 @@ void FoDraw() {
     const bool noteOn = !F.note.empty();
     FoText(t, b,
            noteOn ? F.note
+                  : F.sel == n + 1 ? std::wstring(L"Enter choose     Del reset     R refresh")
                   : std::wstring(L"1\u20139 open     \u2191\u2193 move     "
-                                 L"Del remove     Esc close"),
-           F.fPath.Get(), panel.left, panel.bottom - F.footerH, F.width,
+                                 L"Del remove     R refresh"),
+           F.fPath.Get(), panel.left, panel.bottom - F.footerH, noteOn ? F.width : F.width - 114*s,
            F.footerH - 6 * s,
            noteOn ? D2D1::ColorF(1.0f, 0.72f, 0.45f, 0.95f)
                   : D2D1::ColorF(1, 1, 1, 0.30f),
            DWRITE_TEXT_ALIGNMENT_CENTER);
 
+    if (!noteOn) {
+        const float x = panel.right - 116*s, y = panel.bottom - F.footerH;
+        const bool on = g_cfg.generateCutouts;
+        b->SetColor(D2D1::ColorF(0.45f,0.8f,1.f,on ? 0.20f : 0.08f));
+        t->FillRoundedRectangle({{x,y+4*s,panel.right-12*s,y+30*s},7*s,7*s},b);
+        FoText(t,b,on ? (g_cfg.monitorCutouts ? L"G   AI on" : L"G   On demand") : L"G   AI off",
+               F.fHead.Get(),x,y+4*s,104*s,26*s,D2D1::ColorF(0.8f,0.9f,1.f,1.f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
     t->SetTransform(D2D1::Matrix3x2F::Identity());
     F.canvas.End(F.hwnd, F.pos, (BYTE)std::clamp(e * 255.0f, 0.0f, 255.0f));
 }
@@ -18118,12 +19163,37 @@ void FoRemove(int i) {
     if (!F.hwnd || i < 0 || i >= (int)F.rows.size()) {
         return;
     }
+    const bool active = !_wcsicmp(F.rows[i].path.c_str(), g_cfg.folder.c_str());
+    if (!g_cfg.configuredFolder.empty() && SameFolder(F.rows[i].path, g_cfg.configuredFolder)) {
+        if (!UserSetString(L"removedConfiguredFolder", g_cfg.configuredFolder.c_str())) {
+            FoNote(L"Could not save the folder change");
+            return;
+        }
+        g_cfg.configuredFolder.clear();
+    }
     F.rows.erase(F.rows.begin() + i);
     std::vector<std::wstring> keep;
     for (const FolderRow& r : F.rows) {
         keep.push_back(r.path);
     }
     FolderHistorySave(keep);
+    RequestCoverage();
+    std::erase_if(g_cutoutJobs, [](const auto& job) { return job.background; });
+    RefreshCutoutMonitor(g_hwnd);
+    g_listValid = false;
+    if (active) {
+        SelectRemainingFolder(keep);
+        if (g_cfg.folder.empty()) {
+            FoClose();
+            ClosePanel();
+            return;
+        }
+    }
+    if (!g_car.we && !g_car.wh) {
+        FoClose();
+        CarToggleMode(0);
+        return;
+    }
     F.sel = std::min(F.sel, (int)F.rows.size());
     F.hoverCross = -1;
     FoLayout();
@@ -18132,14 +19202,14 @@ void FoRemove(int i) {
     FoKick();
 }
 
-void FoAddFolder() {
+void FoAddFolder(bool cutouts = false) {
     HWND picker = g_car.hwnd;
     FoClose();
     g_dialogPending = true;
     if (picker) {
         DestroyWindow(picker);
     }
-    PostMessage(g_hwnd, WM_APP_PICKFOLDER, 0, 0);
+    PostMessage(g_hwnd, WM_APP_PICKFOLDER, cutouts, 0);
 }
 
 void FoSwitch(int i) {
@@ -18148,22 +19218,47 @@ void FoSwitch(int i) {
         return;
     }
     const std::wstring path = F.rows[i].path;
-    if (F.rows[i].current) {
-        FoClose();  // already this one
-        return;
-    }
     if (!PathFileExists(path.c_str())) {
         FoNote(L"Folder not found  \u00B7  Del removes it from the list");
         return;
     }
-    if (ListWallpapers(path).empty()) {
+    if (ListWallpapersAll(path).empty()) {
         FoNote(L"No pictures in this folder");
         return;
     }
     g_cfg.folder = path;
     UserSetString(L"pickedFolder", path.c_str());
     FoClose();
-    CarToggleMode(0);  // reloads the picker in place with the new folder
+    CarToggleMode(0, path);  // jump within the combined library
+}
+
+bool FoOnAI(float x, float y) {
+    const auto& f = g_fo;
+    const float right = f.margin + f.width, top = f.margin + f.height - f.footerH;
+    return f.note.empty() && x >= right - 116*f.s && x <= right - 12*f.s &&
+           y >= top + 4*f.s && y <= top + 30*f.s;
+}
+
+void FoToggleAI() {
+    if (!g_cfg.generateCutouts && !g_cfg.autoMatchCutouts) {
+        FoNote(L"Enable automatic cutout matching in Windhawk first");
+        return;
+    }
+    if (!g_cfg.generateCutouts && g_cfg.cutoutFolder.empty()) {
+        FoNote(L"Choose a shared cutout folder with Shift+F first");
+        return;
+    }
+    const bool on = !g_cfg.generateCutouts;
+    if (!UserSetInt(L"generationSettingAtPick", Wh_GetIntSetting(L"generateCutouts") != 0) ||
+        !UserSetInt(L"pickedGeneration", on)) {
+        FoNote(L"Could not save the AI setting");
+        return;
+    }
+    g_cfg.generateCutouts = on;
+    g_cutoutJobs.clear();
+    RefreshCutoutMonitor(g_hwnd);
+    FoNote(on ? (g_cfg.monitorCutouts ? L"AI on. Checking saved folders" : L"AI on demand")
+              : L"AI off. Existing cutouts are kept");
 }
 
 void FoKey(WPARAM vk) {
@@ -18188,23 +19283,35 @@ void FoKey(WPARAM vk) {
     switch (vk) {
         case VK_UP:
         case VK_DOWN:
-            F.sel = (F.sel + (vk == VK_UP ? n : 1)) % (n + 1);
+            F.sel = (F.sel + (vk == VK_UP ? n + 1 : 1)) % (n + 2);
             F.hoverCross = -1;
             FoKick();
             break;
         case VK_RETURN:
         case VK_SPACE:
-            if (F.sel == n) {
-                FoAddFolder();
+            if (F.sel >= n) {
+                FoAddFolder(F.sel == n + 1);
             } else {
                 FoSwitch(F.sel);
             }
             break;
         case VK_DELETE:
-            FoRemove(F.sel);
+            if (F.sel == n + 1) {
+                SetSharedFolder(g_hwnd, L"");
+                FoNote(L"Restored the Windhawk setting");
+            } else FoRemove(F.sel);
+            break;
+        case 'G':
+            FoToggleAI();
+            break;
+        case 'R':
+            RefreshCutoutMonitor(g_hwnd);
+            RequestCoverage();
+            UpdateCoverage();
+            FoKick();
             break;
         case 'F':
-            FoAddFolder();
+            FoAddFolder(GetKeyState(VK_SHIFT) < 0);
             break;
     }
 }
@@ -18219,7 +19326,9 @@ LRESULT CALLBACK FoProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_MOUSEWHEEL:
             return 0;
         case WM_TIMER:
-            if (wParam == 2) {
+            if (wParam == 3) {
+                if (UpdateCoverage()) FoKick();
+            } else if (wParam == 2) {
                 KillTimer(hwnd, 2);
                 F.note.clear();
                 FoKick();
@@ -18232,7 +19341,7 @@ LRESULT CALLBACK FoProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 POINT pt{};
                 GetCursorPos(&pt);
                 ScreenToClient(hwnd, &pt);
-                if (FoRowAt((float)pt.x, (float)pt.y) >= 0) {
+                if (FoRowAt((float)pt.x, (float)pt.y) >= 0 || FoOnAI((float)pt.x, (float)pt.y)) {
                     SetCursor(LoadCursor(nullptr, IDC_HAND));
                     return TRUE;
                 }
@@ -18273,6 +19382,10 @@ LRESULT CALLBACK FoProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             const float x = (float)GET_X_LPARAM(lParam);
             const float y = (float)GET_Y_LPARAM(lParam);
+            if (FoOnAI(x, y)) {
+                FoToggleAI();
+                return 0;
+            }
             const int row = FoRowAt(x, y);
             if (row < 0) {
                 const bool inPanel = x >= F.margin && x <= F.margin + F.width &&
@@ -18280,8 +19393,8 @@ LRESULT CALLBACK FoProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 if (!inPanel) {
                     FoClose();
                 }
-            } else if (row == (int)F.rows.size()) {
-                FoAddFolder();
+            } else if (row >= (int)F.rows.size()) {
+                FoAddFolder(row > (int)F.rows.size());
             } else if (FoOnCross(row, x, y)) {
                 FoRemove(row);
             } else {
@@ -18314,9 +19427,6 @@ void FoOpen() {
         }
         g_folderClassRegistered = true;
     }
-    if (!g_cfg.folder.empty()) {
-        FolderHistoryAdd(g_cfg.folder);  // the folder in use is always listed
-    }
     F = FolderOverlay();
     F.s = C.scale;
     F.monitor = C.monitor;
@@ -18344,6 +19454,9 @@ void FoOpen() {
     F.fHead = FoFormat(DWRITE_FONT_WEIGHT_SEMI_BOLD, 12 * F.s);
     F.fName = FoFormat(DWRITE_FONT_WEIGHT_SEMI_BOLD, 13.5f * F.s);
     F.fPath = FoFormat(DWRITE_FONT_WEIGHT_NORMAL, 11 * F.s);
+    RequestCoverage();
+    UpdateCoverage();
+    SetTimer(F.hwnd, 3, 500, nullptr);
     F.hiY = FoRowTop(F.sel);
     F.openStart = NowSeconds();
     FoDraw();
@@ -18477,7 +19590,7 @@ LRESULT CALLBACK CarouselProc(HWND hwnd,
             return 0;
         case WM_KEYDOWN:
             if (g_fo.hwnd) {
-                FoKey(wParam);  // the folder list is open: it takes the keys
+                if (wParam != 'G' || !(lParam & (1LL << 30))) FoKey(wParam);
                 return 0;
             }
             if (wParam == VK_TAB) {
@@ -18534,18 +19647,24 @@ LRESULT CALLBACK CarouselProc(HWND hwnd,
                     CarApply();
                     break;
                 case 'U':
-                    if (UsesSubject(CarTransition())) {
+                    if (GetKeyState(VK_SHIFT) < 0) {
+                        if (!(lParam & (1LL << 30))) SelectedCutout(false);
+                    } else if (UsesSubject(CarTransition())) {
                         CarApply(true);
                     }
                     break;
                 case VK_DELETE:
                     if (UsesSubject(CarTransition())) {
                         const int di = CarIndex(C.target);
-                        UserDeleteValue(
-                            InkSubjectKey(C.wh && di < (int)C.whItems.size()
-                                              ? WhLocalPath(C.whItems[di])
-                                              : C.paths[di])
-                                .c_str());
+                        const auto key = InkSubjectKey(
+                            C.wh && di < (int)C.whItems.size()
+                                ? WhLocalPath(C.whItems[di]) : C.paths[di]);
+                        if (GetKeyState(VK_SHIFT) >= 0 && g_cfg.autoMatchCutouts &&
+                            !g_cfg.cutoutFolder.empty()) {
+                            UserSetString(key.c_str(), kNoAutoSubject);
+                        } else {
+                            UserDeleteValue(key.c_str());
+                        }
                     }
                     break;
                 case 'T': {
@@ -18612,6 +19731,10 @@ LRESULT CALLBACK CarouselProc(HWND hwnd,
                     WhBatchGo(-1);  // Wallhaven: previous batch
                     break;
                 case 'G':
+                    if (GetKeyState(VK_SHIFT) < 0) {
+                        if (!(lParam & (1LL << 30))) SelectedCutout(true);
+                        break;
+                    }
                     WhToggleGallery();  // Wallhaven: downloaded pictures <-> online batch
                     break;
                 case 'C': {
@@ -18633,9 +19756,7 @@ LRESULT CALLBACK CarouselProc(HWND hwnd,
                     break;
                 }
                 case 'F':
-                    g_dialogPending = true;
-                    DestroyWindow(hwnd);
-                    PostMessage(g_hwnd, WM_APP_PICKFOLDER, 0, 0);
+                    FoAddFolder(GetKeyState(VK_SHIFT) < 0);
                     break;
             }
             return 0;
@@ -18957,7 +20078,7 @@ void OpenPanel() {
         }
     }
     if (!useWe && !useWh) {
-        paths = ListWallpapers(g_cfg.folder);
+        paths = LinkedWallpapers();
         if (paths.empty()) {
             // No folder (or no pictures in it): ask for one.
             PostMessage(g_hwnd, WM_APP_PICKFOLDER, 0, 0);
@@ -19206,7 +20327,7 @@ void OpenPanel() {
 // Folder dialog
 // ---------------------------------------------------------------------------
 
-std::wstring PickFolder(HWND owner) {
+std::wstring PickFolder(HWND owner, bool cutouts) {
     std::wstring result;
     ComPtr<IFileOpenDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL,
@@ -19216,7 +20337,13 @@ std::wstring PickFolder(HWND owner) {
     DWORD options = 0;
     dialog->GetOptions(&options);
     dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-    dialog->SetTitle(L"The folder with your wallpapers");
+    dialog->SetTitle(cutouts ? L"Choose the shared cutout folder" : L"The folder with your wallpapers");
+    if (cutouts && !g_cfg.cutoutFolder.empty()) {
+        ComPtr<IShellItem> current;
+        if (SUCCEEDED(SHCreateItemFromParsingName(g_cfg.cutoutFolder.c_str(), nullptr,
+                                                  IID_PPV_ARGS(current.GetAddressOf()))))
+            dialog->SetFolder(current.Get());
+    }
     if (g_unloading) {
         return result;
     }
@@ -19253,7 +20380,7 @@ std::wstring PickSubject(HWND owner) {
         {L"All pictures", L"*.png;*.webp;*.bmp;*.jpg;*.jpeg"}};
     dialog->SetFileTypes(ARRAYSIZE(filters), filters);
     dialog->SetTitle(
-        L"Subject of this wallpaper (PNG, transparent background, same size). "
+        L"Subject of this wallpaper (PNG, transparent background, matching aspect ratio). "
         L"Cancel = ink drops, no subject");
     if (g_unloading) {
         return result;
@@ -19337,12 +20464,21 @@ LRESULT CALLBACK MessageProc(HWND hwnd,
                              LPARAM lParam) {
     switch (msg) {
         case WM_HOTKEY:
+            if (wParam == 5 && g_pickerFallback) {
+                RunAction(ActionPicker);
+                return 0;
+            }
             if (wParam >= 1 && wParam <= 4) {
                 RunAction((int)wParam - 1);
             }
             return 0;
         case WM_APP_RELOAD:
+            g_cutoutJobs.clear();
             LoadConfig();
+            ReconcileFolders();
+            RefreshCutoutMonitor(hwnd);
+            g_coverage.reset();
+            RequestCoverage();
             RegisterHotkeys();
             g_listValid = false;  // (the video setting changes what is listed)
             VwSettingsChanged();
@@ -19378,7 +20514,12 @@ LRESULT CALLBACK MessageProc(HWND hwnd,
             }
             return 0;
         case WM_TIMER:
-            if (wParam == kHotkeyRetryTimer) {
+            if (wParam == kScanTimer) {
+                PollCutoutMonitor();
+            } else if (wParam == kCutoutTimer) {
+                PumpCutouts(hwnd);
+                if (g_fo.hwnd) FoKick();
+            } else if (wParam == kHotkeyRetryTimer) {
                 const bool last = --g_hotkeyRetries <= 0;
                 if (TryRegisterHotkeys(last) == 0 || last) {
                     KillTimer(hwnd, kHotkeyRetryTimer);
@@ -19386,8 +20527,31 @@ LRESULT CALLBACK MessageProc(HWND hwnd,
             }
             return 0;
         case WM_APP_PICKFOLDER: {
-            const std::wstring folder = PickFolder(hwnd);
+            const bool cutouts = wParam != 0;
+            const std::wstring folder = PickFolder(hwnd, cutouts);
             g_dialogPending = false;
+            if (cutouts) {
+                const bool saved = folder.empty() || SetSharedFolder(hwnd, folder);
+                OpenPanel();
+                if (g_car.hwnd) {
+                    FoOpen();
+                    if (!saved) FoNote(L"Could not save the cutout folder");
+                    else if (!folder.empty()) FoNote(g_cfg.autoMatchCutouts ?
+                        L"Shared cutout folder saved" : L"Saved. Enable automatic matching in settings");
+                } else {
+                    WePlayAfterPicker(g_dialogMonitor);
+                }
+                return 0;
+            }
+            if (!folder.empty() && (IsCutoutFolder(folder) || ListWallpapersAll(folder).empty())) {
+                MessageBoxW(hwnd, IsCutoutFolder(folder) ?
+                    L"This is the shared cutout folder. Choose a wallpaper folder instead." :
+                    L"No supported wallpapers found. Your previous folder is unchanged.",
+                    L"AI Cutouts", MB_OK | MB_ICONINFORMATION);
+                if (!LinkedWallpapers().empty()) OpenPanel();
+                else WePlayAfterPicker(g_dialogMonitor);
+                return 0;
+            }
             if (!folder.empty()) {
                 // Remember it, and the one we are leaving, for the Tab list.
                 if (!g_cfg.folder.empty()) {
@@ -19398,7 +20562,7 @@ LRESULT CALLBACK MessageProc(HWND hwnd,
                 g_cfg.folder = folder;
                 // (Only with pictures in it, or it would ask again and
                 // again.)
-                if (!ListWallpapers(folder).empty()) {
+                if (!ListWallpapersAll(folder).empty()) {
                     OpenPanel();
                 }
             }
@@ -19535,6 +20699,8 @@ DWORD WINAPI MainThreadProc(LPVOID) {
     g_hwnd = hwnd;
     if (hwnd && !g_unloading) {
         LoadConfig();
+        ReconcileFolders();
+        RefreshCutoutMonitor(hwnd);
         g_lastPath = GetStoredString(L"lastPath");
         g_lastWeJson = GetStoredString(L"lastWe");
         g_lastWhId = GetStoredString(L"lastWh");
@@ -19550,7 +20716,7 @@ DWORD WINAPI MainThreadProc(LPVOID) {
             WhStartScan(1);  // Wallhaven is only searched when you use it
         }
         RegisterHotkeys();
-        ListWallpapers(g_cfg.folder);  // warm the disk and the list for the first press
+        LinkedWallpapers();  // warm the disk and the list for the first press
         VwRestore();  // nothing happens unless a video was playing last time
         HANDLE handles[5] = {g_events[0], g_events[1], g_events[2],
                              g_events[3], g_stop};
@@ -19582,6 +20748,27 @@ DWORD WINAPI MainThreadProc(LPVOID) {
     ClosePanel();
     if (hwnd) {
         DestroyWindow(hwnd);
+    }
+    if (g_countThread) {
+        g_counting->cancelled = true;
+        WaitForSingleObject(g_countThread, INFINITE);
+        CloseHandle(g_countThread);
+        g_countThread = nullptr;
+    }
+    g_counting.reset();
+    g_coverage.reset();
+    if (g_scanThread) {
+        g_scan->cancelled = true;
+        WaitForSingleObject(g_scanThread, INFINITE);
+        CloseHandle(g_scanThread);
+        g_scanThread = nullptr;
+    }
+    g_scan.reset();
+    g_cutoutJobs.clear();
+    if (g_cutoutProcess) {
+        CloseHandle(g_cutoutProcess);  // let the independent worker finish its PNG
+        g_cutoutProcess = nullptr;
+        g_runningDigest.clear();
     }
     g_hwnd = nullptr;
     UnregisterClass(kMessageClass, instance);
@@ -19629,7 +20816,6 @@ BOOL WhTool_ModInit() {
 
 void WhTool_ModSettingsChanged() {
     // What the settings page says wins over what the picker chose.
-    UserDeleteValue(L"pickedFolder");
     UserDeleteValue(L"pickedTransition");
     UserDeleteValue(L"pickedWeTransition");
     UserDeleteValue(L"pickedStyle");
