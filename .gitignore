@@ -66,3 +66,14 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Local wallpapers and helper artifacts
+/cutout/*
+!/cutout/cutout-matches.ini
+/wallpaper/*
+/cutout-ai/cleanup.cmd
+.venv/
+__pycache__/
+*.onnx
+*.part
+*.patch
