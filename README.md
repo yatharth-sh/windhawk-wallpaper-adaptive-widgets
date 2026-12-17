@@ -2,13 +2,15 @@
 
 A Windows fork of [sarthakaksh's wallpaper-adaptive widgets](https://github.com/sarthakaksh/windhawk-wallpaper-adaptive-widgets). Browse multiple wallpaper folders together and reuse transparent PNGs across them. **Python and a GPU are optional.** Only automatic cutout generation needs them.
 
+**Testing the development build?** Download the [develop ZIP](https://github.com/yatharth-sh/windhawk-wallpaper-adaptive-widgets/archive/refs/heads/develop.zip) and extract it before setup. Existing users can update the local Windhawk source and rerun the optional helper setup. Working packages and verified model weights are reused.
+
 ## What changed in the switcher
 
 | Improvement | What you can do |
 | --- | --- |
 | Combined Images view | Browse linked folders together. Favorites, random and next/previous use the combined list. |
 | Shared cutout folder | Keep PNGs out of the wallpaper carousel. Match by filename or content hash and reuse one mask for identical copies. |
-| Coverage panel | See how many local images have a cutout, check individual folders and retry failed jobs. |
+| Coverage panel | Check coverage per folder, queued jobs, full-screen pauses and setup errors. |
 | Optional local AI | Prepare missing PNGs with BiRefNet on NVIDIA GPUs, or refresh one generated result on demand. |
 | Fill alignment | Keep the final animation frame aligned with the desktop when Windows crops the wallpaper vertically. |
 

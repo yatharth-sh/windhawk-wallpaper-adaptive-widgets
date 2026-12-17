@@ -1,6 +1,12 @@
 # Fork release checklist
 
-Base for this review: sarthakaksh/windhawk-wallpaper-adaptive-widgets at 2820a68. The development build is 1.7.3.
+Base for this review: sarthakaksh/windhawk-wallpaper-adaptive-widgets at 2820a68. The release candidate is 1.8.0.
+
+## 1.8.0 installer and panel checks
+
+Run `python tests/test_setup.py` on Windows with Python 3.11 to 3.13. These isolated tests cover cancellation, incomplete environments, missing driver handling, offline model verification and preservation of the worker after a simulated inference failure. They use temporary files and require no downloads. The real GPU check is separate.
+
+Before tagging, run setup on a clean NVIDIA machine and a second time with existing weights. Verify cancellation leaves no environment, the second run skips downloads and the sample passes. With no helper installed, check that G explains how to install it. During generation leave Tab open and verify the queue count, pause message and completion updates. Test R after correcting an invalid folder.
 
 ## 1.7.3 scanner checks
 

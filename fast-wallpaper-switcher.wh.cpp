@@ -3,7 +3,7 @@
 // @name            Fast Wallpaper Switcher (AI Cutouts)
 // @description     Browse linked wallpaper folders, match transparent cutouts and optionally generate missing ones locally with BiRefNet.
 // @homepage        https://github.com/yatharth-sh/windhawk-wallpaper-adaptive-widgets
-// @version         1.7.3
+// @version         1.8.0
 // @author          sarthakaksh
 // @github          https://github.com/sarthakaksh
 // @include         windhawk.exe
@@ -291,6 +291,8 @@ must remain stable across two scans. Jobs run one at a time and release GPU memo
 Background jobs wait during full-screen games by default. In Tab, R restarts
 the scan and clears the failure counter. Three consecutive failures stop the
 queue until you retry. Check worker.log in the helper folder for error details.
+The panel shows the number waiting in the current queue. If setup is missing,
+run cutout-ai/setup.cmd, then press R to retry or G to turn on AI if it is off.
 Removing a saved folder stops monitoring once it is no longer active or configured.
 With background preparation off, automatic generation runs on subject transitions.
 The first switch uses the fallback until the PNG is ready. Inference stays local.
@@ -11321,6 +11323,26 @@ bool g_cutoutPaused = false;
 unsigned g_cutoutFailures = 0;
 unsigned g_consecutiveFailures = 0;
 
+// Check only on settings changes, explicit actions and job launch, never per frame.
+PCWSTR CutoutSetupIssue() {
+    if (!g_cfg.autoMatchCutouts) return L"Enable automatic matching in Windhawk";
+    const auto& folder = g_cfg.cutoutFolder;
+    if (folder.empty()) return L"Shift+F: choose a cutout folder";
+    if (PathIsRelativeW(folder.c_str()) || !PathIsDirectoryW(folder.c_str()))
+        return L"Shift+F: check the cutout folder";
+    const auto& helper = g_cfg.cutoutHelper;
+    if (helper.empty() || PathIsRelativeW(helper.c_str()) || PathIsUNCW(helper.c_str()))
+        return L"Check the local AI helper path";
+    for (PCWSTR file : {L"\\.venv\\Scripts\\pythonw.exe", L"\\worker.py", L"\\birefnet-general.onnx"}) {
+        const DWORD attributes = GetFileAttributesW((helper + file).c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY))
+            return L"Run cutout-ai\\setup.cmd";
+    }
+    return nullptr;
+}
+
+PCWSTR g_cutoutSetupIssue = nullptr;
+
 bool CutoutFullscreen() {
     QUERY_USER_NOTIFICATION_STATE state{};
     if (SUCCEEDED(SHQueryUserNotificationState(&state)) &&
@@ -11452,12 +11474,12 @@ void PumpCutouts(HWND hwnd) {
             if (!g_cutoutJobs.empty()) return;
             break;
         }
-        if (!PathFileExistsW(python.c_str()) || !PathFileExistsW(script.c_str()) ||
-            !PathFileExistsW((helper + L"\\birefnet-general.onnx").c_str())) {
+        g_cutoutSetupIssue = CutoutSetupIssue();
+        if (g_cutoutSetupIssue) {
             ++g_cutoutFailures;
             g_consecutiveFailures = 3;
-            if (job.requested) CutoutNotice(L"AI helper missing. Check the helper folder");
-            Wh_Log(L"Missing BiRefNet installation. Run setup.cmd in the AI helper folder.");
+            if (job.requested) CutoutNotice(g_cutoutSetupIssue);
+            Wh_Log(L"Cutouts: %s", g_cutoutSetupIssue);
             g_cutoutJobs.clear();
             break;
         }
@@ -17939,6 +17961,11 @@ void SelectedCutout(bool regenerate) {
         CutoutNotice(L"Already generating this cutout");
         return;
     }
+    g_cutoutSetupIssue = CutoutSetupIssue();
+    if (g_cutoutSetupIssue) {
+        CutoutNotice(g_cutoutSetupIssue);
+        return;
+    }
     if (QueueCutout(path, digest, false, true)) {
         g_consecutiveFailures = g_cutoutFailures = 0;
         CutoutNotice(L"AI cutout queued. Shift+U to preview when ready");
@@ -18638,8 +18665,8 @@ void RefreshCutoutMonitor(HWND hwnd) {
     g_cutoutPaused = false;
     if (g_scan) g_scan->cancelled = true;
     KillTimer(hwnd, kScanTimer);
-    if (g_cfg.monitorCutouts && g_cfg.generateCutouts && g_cfg.autoMatchCutouts &&
-        !g_cfg.cutoutFolder.empty() && !g_cfg.cutoutHelper.empty())
+    g_cutoutSetupIssue = g_cfg.generateCutouts ? CutoutSetupIssue() : nullptr;
+    if (g_cfg.monitorCutouts && g_cfg.generateCutouts && !g_cutoutSetupIssue)
         SetTimer(hwnd, kScanTimer, 3000, nullptr);
 }
 
@@ -18665,7 +18692,7 @@ void PollCutoutMonitor() {
         CloseHandle(g_scanThread);
         g_scanThread = nullptr;
     }
-    if (g_unloading || g_consecutiveFailures >= 3 || !g_cfg.monitorCutouts || !g_cfg.generateCutouts ||
+    if (g_unloading || g_cutoutSetupIssue || g_consecutiveFailures >= 3 || !g_cfg.monitorCutouts || !g_cfg.generateCutouts ||
         !g_cfg.autoMatchCutouts || g_cfg.cutoutFolder.empty()) return;
     auto local = KnownPictureFolders();
     if (!g_scan || g_scan->cancelled || g_scan->folders != local) {
@@ -18718,6 +18745,20 @@ void RequestCoverage() {
     ++g_coverageRevision;
 }
 
+std::wstring CutoutPanelStatus() {
+    if (g_cutoutSetupIssue && g_cfg.generateCutouts)
+        return std::wstring(g_cutoutSetupIssue) + L"  (R retry)";
+    std::wstring status = g_coverage ? g_coverage->all.Label() + L" cutouts" : L"Checking cutouts\u2026";
+    if (g_consecutiveFailures >= 3) return status + L"  \u00B7  Stopped (R retry)";
+    if (g_cutoutPaused) return status + L"  \u00B7  Full screen pause";
+    if (g_cutoutProcess) status += L"  \u00B7  Generating";
+    if (!g_cutoutJobs.empty())
+        status += L"  \u00B7  " + std::to_wstring(g_cutoutJobs.size()) + L" queued";
+    else if (!g_cutoutProcess && g_cutoutFailures) status += L"  \u00B7  Error (R retry)";
+    else if (!g_cutoutProcess && g_coverage && g_countThread) status += L"  \u00B7  Checking";
+    return status;
+}
+
 bool UpdateCoverage() {
     bool redraw = false;
     if (g_countThread) {
@@ -18737,6 +18778,13 @@ bool UpdateCoverage() {
         g_counting->output = FolderNormalize(g_cfg.cutoutFolder);
         g_countThread = CreateThread(nullptr, 0, ScanLocalPictures, g_counting.get(), 0, nullptr);
         if (g_countThread) g_countRevision = g_coverageRevision;
+        redraw = true;
+    }
+    // Queue and pause changes do not invalidate coverage or require a disk scan.
+    static std::wstring previous;
+    auto status = CutoutPanelStatus();
+    if (status != previous) {
+        previous = std::move(status);
         redraw = true;
     }
     return redraw;
@@ -18995,13 +19043,7 @@ void FoDraw() {
 
     const float right = panel.right - F.pad - 10 * s;
     const float left = panel.left + F.pad + 10 * s;
-    std::wstring status = g_coverage ? g_coverage->all.Label() + L" cutouts" : L"Checking cutouts\u2026";
-    if (g_consecutiveFailures >= 3) status += L"  \u00B7  AI stopped (R retry)";
-    else if (g_cutoutPaused) status += L"  \u00B7  Paused";
-    else if (g_coverage && g_cutoutProcess) status += L"  \u00B7  Generating";
-    else if (g_coverage && !g_cutoutJobs.empty()) status += L"  \u00B7  Queued";
-    else if (g_coverage && g_countThread) status += L"  \u00B7  Checking";
-    else if (g_cutoutFailures) status += L"  \u00B7  Error (R retry)";
+    const auto status = CutoutPanelStatus();
     FoText(t, b, status, F.fHead.Get(), left + 82*s, M + 14*s, right-left-82*s,
            22*s, D2D1::ColorF(0.65f, 0.86f, 1.f, 0.96f), DWRITE_TEXT_ALIGNMENT_TRAILING);
     b->SetColor(D2D1::ColorF(1,1,1,0.10f));
@@ -19136,10 +19178,11 @@ void FoDraw() {
 
     if (!noteOn) {
         const float x = panel.right - 116*s, y = panel.bottom - F.footerH;
-        const bool on = g_cfg.generateCutouts;
+        const bool on = g_cfg.generateCutouts && !g_cutoutSetupIssue;
         b->SetColor(D2D1::ColorF(0.45f,0.8f,1.f,on ? 0.20f : 0.08f));
         t->FillRoundedRectangle({{x,y+4*s,panel.right-12*s,y+30*s},7*s,7*s},b);
-        FoText(t,b,on ? (g_cfg.monitorCutouts ? L"G   AI on" : L"G   On demand") : L"G   AI off",
+        FoText(t,b,on ? (g_cfg.monitorCutouts ? L"G   AI on" : L"G   On demand") :
+               (g_cfg.generateCutouts ? L"G   Disable" : L"G   AI off"),
                F.fHead.Get(),x,y+4*s,104*s,26*s,D2D1::ColorF(0.8f,0.9f,1.f,1.f),
                DWRITE_TEXT_ALIGNMENT_CENTER);
     }
@@ -19279,6 +19322,13 @@ void FoToggleAI() {
         return;
     }
     const bool on = !g_cfg.generateCutouts;
+    if (on) {
+        g_cutoutSetupIssue = CutoutSetupIssue();
+        if (g_cutoutSetupIssue) {
+            FoNote(g_cutoutSetupIssue);
+            return;
+        }
+    }
     if (!UserSetInt(L"generationSettingAtPick", Wh_GetIntSetting(L"generateCutouts") != 0) ||
         !UserSetInt(L"pickedGeneration", on)) {
         FoNote(L"Could not save the AI setting");

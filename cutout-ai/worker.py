@@ -3,7 +3,6 @@ import hashlib
 import logging
 import os
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import urllib.request
@@ -19,19 +18,29 @@ def checksum(path, algorithm):
         return hashlib.file_digest(stream, algorithm).hexdigest()
 
 
-def setup():
-    if not MODEL.exists() or checksum(MODEL, "sha256") != SHA256:
+def setup(allow_download=True):
+    if not MODEL.is_file() or checksum(MODEL, "sha256") != SHA256:
+        if not allow_download:
+            raise ValueError("Model changed after verification. Rerun setup.cmd.")
         print("Downloading BiRefNet General...")
         with tempfile.NamedTemporaryFile(dir=MODEL.parent, suffix=".part", delete=False) as stream:
             part = Path(stream.name)
         try:
             with urllib.request.urlopen(URL, timeout=120) as response, part.open("wb") as out:
-                shutil.copyfileobj(response, out)
+                received = 0
+                report_at = 0
+                while block := response.read(1024 * 1024):
+                    out.write(block)
+                    received += len(block)
+                    if received >= report_at:
+                        print(f"Downloaded {received / 1e6:.0f} MB", flush=True)
+                        report_at = received + 64 * 1024 * 1024
             if checksum(part, "sha256") != SHA256:
                 raise ValueError("Incomplete or unexpected model download")
             part.replace(MODEL)
         finally:
             part.unlink(missing_ok=True)
+    print("Model verified. Running CUDA inference on 0060.jpg...", flush=True)
     from PIL import Image
     sample = Path(sys.argv[2])
     digest = checksum(sample, "sha256")
@@ -124,8 +133,8 @@ if __name__ == "__main__":
     logging.basicConfig(filename=ROOT / "worker.log", level=logging.INFO,
                         format="%(asctime)s %(message)s")
     try:
-        if len(sys.argv) == 3 and sys.argv[1] == "--setup":
-            setup()
+        if len(sys.argv) == 3 and sys.argv[1] in ("--setup", "--test-local"):
+            setup(allow_download=sys.argv[1] == "--setup")
         else:
             source, folder, digest, limit = sys.argv[1:]
             generate(Path(source), Path(folder), digest, limit)
