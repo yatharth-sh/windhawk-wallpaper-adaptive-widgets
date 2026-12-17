@@ -77,3 +77,4 @@ __pycache__/
 *.onnx
 *.part
 *.patch
+/*.bundle

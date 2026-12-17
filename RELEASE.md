@@ -1,12 +1,20 @@
 # Fork release checklist
 
-Base for this review: sarthakaksh/windhawk-wallpaper-adaptive-widgets at d38795a. Switcher version 1.7.1 identifies the modified build.
+Base for this review: sarthakaksh/windhawk-wallpaper-adaptive-widgets at 2820a68. The development build is 1.7.3.
+
+## 1.7.3 scanner checks
+
+Run `python tests/test_cutouts.py` from the repository root on Windows with the Windhawk compiler installed. The test builds the scanner and matcher in a temporary directory. It uses Windows image decoding and hashing with in-memory settings and simulated display modes. It does not modify the desktop or start the AI worker.
+
+The scanner now reuses file records and the image decoder factory, reads the display mode at most once per scan, and reserves batch slots for distinct images. Manual generation rechecks for newly matched PNGs before starting and before saving a new file.
+
+The automated checks cover 1,001 files, duplicate content, same-name collisions, transparency, aspect ratio, suppression, delayed PNG arrival and removal. Run the interactive checks below before tagging.
 
 ## 1. Package and attribution
 
 - Keep the upstream author, source notices and companion credits. The root LICENSE says MIT. The switcher declares GPL-3.0 and cites derived code. Before publishing, resolve the scope with upstream, include applicable license texts and verify redistribution rights for bundled media. Check model terms separately. Weights are downloaded during setup.
 - Use a clean checkout and review the staged file list. Exclude local images, private mappings, cleanup scripts, logs, compiled binaries, .venv and model weights. Do not zip a working directory.
-- Set the fork homepage once its public URL is known. Keep an explicit upstream link. Retain the mod ID for existing settings and run only one copy.
+- Keep an explicit upstream link. Retain the mod ID for existing settings and run only one copy.
 
 ## 2. Build and helper
 

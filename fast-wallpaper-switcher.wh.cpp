@@ -2,8 +2,8 @@
 // @id              fast-wallpaper-switcher
 // @name            Fast Wallpaper Switcher (AI Cutouts)
 // @description     Browse linked wallpaper folders, match transparent cutouts and optionally generate missing ones locally with BiRefNet.
-// @homepage        https://github.com/sarthakaksh/windhawk-wallpaper-adaptive-widgets
-// @version         1.7.2
+// @homepage        https://github.com/yatharth-sh/windhawk-wallpaper-adaptive-widgets
+// @version         1.7.3
 // @author          sarthakaksh
 // @github          https://github.com/sarthakaksh
 // @include         windhawk.exe
@@ -858,7 +858,6 @@ constexpr UINT WM_APP_WESCAN = WM_APP + 7;
 constexpr UINT WM_APP_WETHUMB = WM_APP + 8;  // choose / reset a custom WE thumbnail
 constexpr UINT WM_APP_WHSCAN = WM_APP + 9;   // a Wallhaven search finished
 constexpr UINT WM_APP_WHAPPLY = WM_APP + 10; // a Wallhaven picture was downloaded
-constexpr UINT WM_APP_WHNEXT = WM_APP + 11;  // load the next Wallhaven batch
 // A Wallpaper Engine wallpaper keeps the finished picture on screen at least
 // this long, so the live scene has time to load underneath.
 constexpr double kWeHoldSeconds = 1.4;
@@ -870,7 +869,6 @@ constexpr double kLiveBlindWaitSeconds = 2.2;
 // most; without a look, the transition's window goes after a moment.
 constexpr DWORD kWallpaperSampleMs = 25;
 constexpr double kWallpaperShownSeconds = 1.5;
-constexpr DWORD kWallpaperShownFallbackMs = 250;
 // How long the finished picture stays over the desktop while Windows brings
 // the new wallpaper in underneath (it is visible to recordings too).
 // Minimum time the finished picture stays over the desktop while Windows
@@ -6372,7 +6370,6 @@ constexpr float kWhipPull = 0.22f;     // pull back (share of camera distance)
 constexpr float kWhipGap = 0.10f;      // spread between strips (share of width)
 constexpr float kWhipStep = 0.055f;    // up / down stagger (share of height)
 constexpr float kWhipShade = 0.45f;    // darkness when a strip is edge-on
-constexpr double kWhipSpin = 3.14159265358979 * 2;  // 360 degrees
 constexpr double kWhipSpinFrom = 0.17;    // the spin's window (share of time)
 constexpr double kWhipSpinTo = 0.80;
 constexpr double kWhipSpinStagger = 0.0028;  // delay between neighbours
@@ -11230,17 +11227,31 @@ bool ScalesWallpaper() {
            !wcscmp(style, L"10") || !wcscmp(style, L"22");
 }
 
-bool CompatibleSubjectSize(UINT w, UINT h, UINT width, UINT height) {
+// Snapshot placement lazily for one scan. Independent picker lookups use live settings.
+struct SubjectLookup {
+    ComPtr<IWICImagingFactory> wic;
+    bool queried = false, scaled = false;
+    bool Scaled() {
+        if (!queried) {
+            scaled = ScalesWallpaper();
+            queried = true;
+        }
+        return scaled;
+    }
+};
+
+bool CompatibleSubjectSize(UINT w, UINT h, UINT width, UINT height, SubjectLookup& lookup) {
     if (!w || !h || !width || !height) return false;
     if (w == width && h == height) return true;
     const double expected = double(width) * h;
     if (std::abs(double(w) * height - expected) > expected * 0.001) return false;
 
-    return ScalesWallpaper();
+    return lookup.Scaled();
 }
 
-bool ValidAutoSubject(IWICImagingFactory* wic, PCWSTR path, UINT width, UINT height,
+bool ValidAutoSubject(SubjectLookup& lookup, PCWSTR path, UINT width, UINT height,
                       const std::wstring& hash) {
+    auto* wic = lookup.wic.Get();
     // Only cache verified alpha content. Placement is still checked every time.
     static std::mutex alphaLock;
     static std::unordered_map<std::wstring, SIZE> verified;
@@ -11250,7 +11261,7 @@ bool ValidAutoSubject(IWICImagingFactory* wic, PCWSTR path, UINT width, UINT hei
         auto it = verified.find(hash);
         if (it != verified.end()) cached = it->second;
     }
-    if (cached.cx) return CompatibleSubjectSize(cached.cx, cached.cy, width, height);
+    if (cached.cx) return CompatibleSubjectSize(cached.cx, cached.cy, width, height, lookup);
     ComPtr<IWICBitmapDecoder> decoder;
     ComPtr<IWICBitmapFrameDecode> frame;
     GUID container{};
@@ -11261,7 +11272,7 @@ bool ValidAutoSubject(IWICImagingFactory* wic, PCWSTR path, UINT width, UINT hei
         container != GUID_ContainerFormatPng ||
         FAILED(decoder->GetFrame(0, frame.GetAddressOf())) ||
         FAILED(frame->GetSize(&w, &h)) || w > 65536 || h > 65536 ||
-        !CompatibleSubjectSize(w, h, width, height)) {
+        !CompatibleSubjectSize(w, h, width, height, lookup)) {
         return false;
     }
 
@@ -11339,6 +11350,9 @@ std::wstring GeneratedPath(const std::wstring& folder, const std::wstring& diges
            digest + L".png";
 }
 
+std::wstring ResolveSubject(const std::wstring& wallpaper, const std::wstring& folder,
+                            std::wstring& missingDigest, SubjectLookup* scan = nullptr);
+
 // Do not replace a named PNG, a manual selection, or a hash-named file
 // whose contents have changed since the mod last claimed it.
 bool CanRefresh(const std::wstring& source, const std::wstring& folder,
@@ -11348,7 +11362,12 @@ bool CanRefresh(const std::wstring& source, const std::wstring& folder,
     if (assigned == kNoAutoSubject || (!assigned.empty() && PathFileExistsW(assigned.c_str())))
         return false;
     const auto target = GeneratedPath(folder, digest);
-    if (!PathFileExistsW(target.c_str())) return true;
+    if (!PathFileExistsW(target.c_str())) {
+        // A named PNG or INI mapping may have arrived while this job was waiting.
+        std::wstring missing;
+        ResolveSubject(source, folder, missing);
+        return missing == digest;
+    }
     auto hash = SubjectFileHash(target);
     return !hash.empty() && GetStoredString((L"owner_" + InkSubjectKey(target)).c_str())
                               == hash + L":" + digest;
@@ -11377,9 +11396,6 @@ bool FinishRefresh(bool success) {
                          L"Cutout unchanged. Check worker.log or try again");
     return saved;
 }
-
-std::wstring ResolveSubject(const std::wstring& wallpaper, const std::wstring& folder,
-                            std::wstring& missingDigest);
 
 bool StillNeedsCutout(const CutoutJob& job, const std::wstring& folder) {
     const auto target = folder + L"\\" + job.digest + L".png";
@@ -11515,7 +11531,7 @@ bool QueueCutout(const std::wstring& path, const std::wstring& digest,
 }
 
 std::wstring ResolveSubject(const std::wstring& wallpaper, const std::wstring& folder,
-                            std::wstring& missingDigest) {
+                            std::wstring& missingDigest, SubjectLookup* scan) {
     missingDigest.clear();
     const auto subject = GetStoredString(InkSubjectKey(wallpaper).c_str());
     if (subject == kNoAutoSubject) return {};
@@ -11553,19 +11569,21 @@ std::wstring ResolveSubject(const std::wstring& wallpaper, const std::wstring& f
         names.push_back(remembered);
     }
 
-    ComPtr<IWICImagingFactory> wic;
+    SubjectLookup single;
+    auto& lookup = scan ? *scan : single;
+    auto& wic = lookup.wic;
     UINT width = 0, height = 0;
     for (size_t index = 0; index < names.size(); ++index) {
         const auto& leaf = names[index];
         const auto candidate = base + leaf;
         if (!_wcsicmp(candidate.c_str(), wallpaper.c_str()) ||
             !PathFileExistsW(candidate.c_str())) continue;
-        if (!wic) {
+        if (!width) {
             ComPtr<IWICBitmapDecoder> decoder;
             ComPtr<IWICBitmapFrameDecode> frame;
-            if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
-                    CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.GetAddressOf()))) ||
-                FAILED(wic->CreateDecoderFromFilename(wallpaper.c_str(), nullptr,
+            if (!wic && FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                    CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.GetAddressOf())))) return {};
+            if (FAILED(wic->CreateDecoderFromFilename(wallpaper.c_str(), nullptr,
                     GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.GetAddressOf())) ||
                 FAILED(decoder->GetFrame(0, frame.GetAddressOf())) ||
                 FAILED(frame->GetSize(&width, &height))) return {};
@@ -11575,7 +11593,7 @@ std::wstring ResolveSubject(const std::wstring& wallpaper, const std::wstring& f
         if (png.empty()) continue;
         const auto ownerKey = L"owner_" + InkSubjectKey(candidate);
         // Validate outside the binding lock. Only one wallpaper can claim a PNG.
-        if (!ValidAutoSubject(wic.Get(), candidate.c_str(), width, height, png)) continue;
+        if (!ValidAutoSubject(lookup, candidate.c_str(), width, height, png)) continue;
         static std::mutex bindings;
         std::lock_guard guard(bindings);
         const auto owner = GetStoredString(ownerKey.c_str());
@@ -12700,7 +12718,6 @@ CardPose CarPoseNoOrbit(float d) {
 
 constexpr float kOrbStep = 0.90f;      // angle between two places (radians)
 constexpr float kOrbParallax = 0.22f;  // how far the picture lags inside its card
-constexpr float kOrbSlantDeg = 15.5f;  // lean of the window's sides
 
 // Cards on a front-facing cylinder: upright, locked to one height.
 CardPose OrbitPose(float d) {
@@ -13205,7 +13222,6 @@ constexpr float kFishAspect = 1.6f;  // tile width / height
 constexpr float kTunK = 0.55f;      // perspective: scale = 1 / (1 + k * depth)
 constexpr float kTunSpan = 1.3f;    // a frame's length along the wall (places)
 constexpr float kTunReach = 10.0f;  // frames ahead that show
-constexpr int kTunSlices = 8;       // slices of a skewed frame
 
 float FishGauss(float d) {
     const float sigma = kFishRadius * 0.5f;
@@ -18508,7 +18524,7 @@ constexpr UINT_PTR kScanTimer = 3;
 struct PictureStamp {
     FILETIME written;
     DWORD high, low;
-    bool checked;
+    bool checked, seen;
 };
 struct Coverage {
     unsigned matched = 0, total = 0;
@@ -18523,6 +18539,8 @@ struct CutoutScan {
     std::vector<std::wstring> folders;
     std::wstring output;
     std::unordered_map<std::wstring, PictureStamp> previous;
+    static constexpr size_t batch = 4;
+    size_t capacity = batch;
     std::vector<CutoutJob> ready;
     std::atomic<bool> cancelled{false};
 };
@@ -18547,7 +18565,7 @@ bool SameFolder(const std::wstring& a, const std::wstring& b) {
 DWORD WINAPI ScanLocalPictures(void* context) {
     auto& scan = *static_cast<CutoutScan*>(context);
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
-    decltype(scan.previous) current;
+    SubjectLookup lookup;
     for (auto folder : scan.folders) {
         if (scan.cancelled || g_unloading) break;
         if (!scan.output.empty() && SameFolder(folder, scan.output)) continue;
@@ -18572,33 +18590,44 @@ DWORD WINAPI ScanLocalPictures(void* context) {
                 ++count.total;
                 ++scan.all.total;
                 std::wstring missing;
-                if (!ResolveSubject(path, scan.match ? scan.output : L"", missing).empty()) {
+                if (!ResolveSubject(path, scan.match ? scan.output : L"", missing, &lookup).empty()) {
                     ++count.matched;
                     ++scan.all.matched;
                 }
                 continue;
             }
-            auto& stamp = current[path];
-            stamp = {data.ftLastWriteTime, data.nFileSizeHigh, data.nFileSizeLow, false};
-            auto old = scan.previous.find(path);
-            if (old == scan.previous.end() || old->second.high != stamp.high ||
-                old->second.low != stamp.low ||
-                CompareFileTime(&old->second.written, &stamp.written)) continue;
-            stamp.checked = old->second.checked;
-            if (stamp.checked || scan.ready.size() >= 4) continue;
+            // Keep one table across passes, including when the queue is full.
+            auto [entry, added] = scan.previous.try_emplace(path);
+            auto& stamp = entry->second;
+            if (added || stamp.high != data.nFileSizeHigh || stamp.low != data.nFileSizeLow ||
+                CompareFileTime(&stamp.written, &data.ftLastWriteTime)) {
+                stamp = {data.ftLastWriteTime, data.nFileSizeHigh, data.nFileSizeLow, false, true};
+                continue;
+            }
+            stamp.seen = true;
+            if (stamp.checked || scan.ready.size() >= scan.capacity) continue;
             // A downloader can still hold an exclusive writer after size stabilizes.
             HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (file == INVALID_HANDLE_VALUE) continue;
             std::wstring missing;
-            ResolveSubject(path, scan.output, missing);
+            ResolveSubject(path, scan.output, missing, &lookup);
             CloseHandle(file);
-            if (!missing.empty()) scan.ready.push_back({path, missing, true});
+            if (!missing.empty() && std::none_of(scan.ready.begin(), scan.ready.end(),
+                    [&](const CutoutJob& job) { return job.digest == missing; }))
+                scan.ready.push_back({path, missing, true});
             stamp.checked = true;
         } while (FindNextFileW(find, &data));
         FindClose(find);
     }
-    scan.previous.swap(current);
+    for (auto it = scan.previous.begin(); it != scan.previous.end();) {
+        if (!it->second.seen) it = scan.previous.erase(it);
+        else {
+            it->second.seen = false;
+            ++it;
+        }
+    }
+    lookup.wic.Reset();  // Release on this apartment before COM teardown.
     CoUninitialize();
     return 0;
 }
@@ -18647,7 +18676,8 @@ void PollCutoutMonitor() {
     }
     for (const auto& job : g_scan->ready) QueueCutout(job.path, job.digest, true);
     g_scan->ready.clear();
-    if (g_scan->folders.empty() || g_cutoutJobs.size() >= 4) return;
+    if (g_scan->folders.empty() || g_cutoutJobs.size() >= CutoutScan::batch) return;
+    g_scan->capacity = CutoutScan::batch - g_cutoutJobs.size();
     g_scanThread = CreateThread(nullptr, 0, ScanLocalPictures, g_scan.get(), 0, nullptr);
 }
 
